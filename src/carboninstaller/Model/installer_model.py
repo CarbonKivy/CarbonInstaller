@@ -43,6 +43,11 @@ class InstallerModel(BaseScreenModel):
     bundle_error = StringProperty("")
     bundle_path_display = StringProperty("")
     license_text = StringProperty("")
+    agreements = ListProperty([])
+    agreements_heading = StringProperty("License Agreement")
+    agreements_accept_label = StringProperty(
+        "I accept the terms in the license agreement."
+    )
     needs_license = BooleanProperty(False)
     license_accepted = BooleanProperty(False)
     require_admin = BooleanProperty(False)
@@ -148,7 +153,26 @@ class InstallerModel(BaseScreenModel):
         )
 
         self.needs_license = bundle.needs_license_screen
-        self.license_text = bundle.read_license_text()
+        self.agreements = bundle.read_agreements()
+        self.license_text = (
+            self.agreements[0][1] if self.agreements else bundle.read_license_text()
+        )
+        if len(self.agreements) > 1:
+            names = [title for title, _ in self.agreements]
+            if len(names) == 2:
+                joined = f"{names[0]} and {names[1]}"
+            else:
+                joined = f"{', '.join(names[:-1])}, and {names[-1]}"
+            self.agreements_heading = "Agreements"
+            self.agreements_accept_label = f"I accept the {joined}."
+        else:
+            doc_title = self.agreements[0][0] if self.agreements else "License"
+            self.agreements_heading = (
+                "License Agreement" if doc_title == "License" else doc_title
+            )
+            self.agreements_accept_label = (
+                f"I accept the terms in the {doc_title.lower()}."
+            )
         self.license_accepted = not self.needs_license
 
         self.require_admin = bundle.installer.require_admin
@@ -211,27 +235,29 @@ class InstallerModel(BaseScreenModel):
                     cancel_event=self._cancel_event,
                 )
             except InstallCancelledError as exc:
+                err_msg = str(exc)
 
-                def _cancelled(_dt) -> None:
+                def _cancelled(_dt, msg: str = err_msg) -> None:
                     self.installing = False
                     self.install_cancelled = True
                     self.install_failed = True
-                    self.install_error = str(exc)
+                    self.install_error = msg
                     self.current_step = "Installation cancelled"
                     self.current_status = "No further changes were made."
-                    self.log_lines = list(self.log_lines) + [f"[cancelled] {exc}"]
+                    self.log_lines = list(self.log_lines) + [f"[cancelled] {msg}"]
                     self.notify_observers()
 
                 Clock.schedule_once(_cancelled, 0)
             except (InstallError, Exception) as exc:
+                err_msg = str(exc)
 
-                def _failed(_dt) -> None:
+                def _failed(_dt, msg: str = err_msg) -> None:
                     self.installing = False
                     self.install_failed = True
-                    self.install_error = str(exc)
+                    self.install_error = msg
                     self.current_step = "Installation failed"
-                    self.current_status = str(exc)
-                    self.log_lines = list(self.log_lines) + [f"[error] {exc}"]
+                    self.current_status = msg
+                    self.log_lines = list(self.log_lines) + [f"[error] {msg}"]
                     self.notify_observers()
 
                 Clock.schedule_once(_failed, 0)

@@ -76,6 +76,8 @@ class InstallerSettings:
     create_start_menu_shortcut: bool = True
     privacy_agreement_required: bool = False
     license_file: str = "LICENSE.txt"
+    privacy_file: str = ""
+    terms_file: str = ""
     require_admin: bool = False
     payload_file: str = "payload.zip"
     icon_file: str = ""
@@ -94,6 +96,8 @@ class InstallerBundle:
     environment: EnvironmentInfo
     installer: InstallerSettings
     license_path: Path | None = None
+    privacy_path: Path | None = None
+    terms_path: Path | None = None
     icon_path: Path | None = None
     launcher_path: Path | None = None
     uninstall_path: Path | None = None
@@ -121,8 +125,12 @@ class InstallerBundle:
 
     @property
     def needs_license_screen(self) -> bool:
-        return self.installer.privacy_agreement_required or (
-            self.license_path is not None and self.license_path.is_file()
+        return (
+            self.installer.privacy_agreement_required
+            or any(
+                p is not None and p.is_file()
+                for p in (self.license_path, self.privacy_path, self.terms_path)
+            )
         )
 
     def read_license_text(self) -> str:
@@ -135,6 +143,24 @@ class InstallerBundle:
             f"End User License Agreement for {self.app.name} ({self.app.version}).\n\n"
             "No separate license file was bundled with this installer package."
         )
+
+    def read_agreements(self) -> list[tuple[str, str]]:
+        """Return ordered ``(title, text)`` entries for bundled legal documents."""
+        docs: list[tuple[str, str]] = []
+        for title, path in (
+            ("License", self.license_path),
+            ("Privacy Policy", self.privacy_path),
+            ("Terms", self.terms_path),
+        ):
+            if path is not None and path.is_file():
+                try:
+                    content = path.read_text(encoding="utf-8", errors="replace")
+                except OSError as exc:
+                    content = f"Could not read {title.lower()} file: {exc}"
+                docs.append((title, content))
+        if not docs and self.installer.privacy_agreement_required:
+            docs.append(("License", self.read_license_text()))
+        return docs
 
 
 class MetadataError(Exception):
@@ -223,6 +249,8 @@ def load_bundle(
             inst_raw.get("privacy_agreement_required", False)
         ),
         license_file=str(inst_raw.get("license_file", "LICENSE.txt")),
+        privacy_file=str(inst_raw.get("privacy_file", "")),
+        terms_file=str(inst_raw.get("terms_file", "")),
         require_admin=bool(inst_raw.get("require_admin", False)),
         payload_file=str(inst_raw.get("payload_file", "payload.zip")),
         icon_file=str(inst_raw.get("icon_file", "")),
@@ -241,7 +269,39 @@ def load_bundle(
         )
     )
 
-    license_path = _resolve_optional_file(bundle_dir, [installer.license_file])
+    license_path = _resolve_optional_file(
+        bundle_dir,
+        [installer.license_file, "LICENSE.txt", "LICENSE", "LICENSE.md", "LICENSE.rst"],
+    )
+    privacy_path = _resolve_optional_file(
+        bundle_dir,
+        [
+            installer.privacy_file,
+            "PRIVACY.txt",
+            "PRIVACY",
+            "PRIVACY.md",
+            "PRIVACY.rst",
+            "PRIVACY_POLICY.txt",
+            "PRIVACY_POLICY.md",
+            "PRIVACY_POLICY",
+        ],
+    )
+    terms_path = _resolve_optional_file(
+        bundle_dir,
+        [
+            installer.terms_file,
+            "TERMS.txt",
+            "TERMS",
+            "TERMS.md",
+            "TERMS.rst",
+            "TERMS_OF_SERVICE.txt",
+            "TERMS_OF_SERVICE.md",
+            "TERMS_OF_SERVICE",
+            "EULA.txt",
+            "EULA",
+            "EULA.md",
+        ],
+    )
     icon_path = _resolve_optional_file(
         bundle_dir, [installer.icon_file, "icon.ico", "icon.png"]
     )
@@ -259,6 +319,8 @@ def load_bundle(
         environment=environment,
         installer=installer,
         license_path=license_path,
+        privacy_path=privacy_path,
+        terms_path=terms_path,
         icon_path=icon_path,
         launcher_path=launcher_path,
         uninstall_path=uninstall_path,

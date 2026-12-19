@@ -120,6 +120,29 @@ class TestCarbonInstallerCore(unittest.TestCase):
             self.assertIsNotNone(bundle.launcher_path)
             self.assertIsNotNone(bundle.icon_path)
 
+    def test_load_bundle_falls_back_to_bare_license(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bundle"
+            meta, _ = _write_sample_bundle(bundle_dir, with_license=False)
+            (bundle_dir / "LICENSE").write_text("BSD-3-Clause\n", encoding="utf-8")
+            bundle = load_bundle(meta)
+            self.assertEqual(bundle.license_path, (bundle_dir / "LICENSE").resolve())
+            self.assertTrue(bundle.needs_license_screen)
+            self.assertIn("BSD-3-Clause", bundle.read_license_text())
+
+    def test_load_bundle_privacy_and_terms_agreements(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bundle"
+            meta, _ = _write_sample_bundle(bundle_dir, with_license=False)
+            (bundle_dir / "PRIVACY.md").write_text("Privacy body\n", encoding="utf-8")
+            (bundle_dir / "TERMS").write_text("Terms body\n", encoding="utf-8")
+            bundle = load_bundle(meta)
+            self.assertTrue(bundle.needs_license_screen)
+            agreements = bundle.read_agreements()
+            self.assertEqual([title for title, _ in agreements], ["Privacy Policy", "Terms"])
+            self.assertIn("Privacy body", agreements[0][1])
+            self.assertIn("Terms body", agreements[1][1])
+
     def test_load_bundle_missing_name_raises(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             meta = Path(tmp) / "metadata.toml"

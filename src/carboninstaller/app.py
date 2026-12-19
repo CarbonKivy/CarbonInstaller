@@ -5,12 +5,33 @@ import os
 import platform
 import subprocess
 import sys
+import threading
 import weakref
 from pathlib import Path
 
 os.environ.setdefault("KIVY_NO_FILELOG", "1")
 os.environ.setdefault("KIVY_NO_CONFIG", "1")
 os.environ.setdefault("KIVY_NO_ARGS", "1")
+
+if platform.system() == "Windows":
+    user32 = ctypes.windll.user32
+    try:
+        # Must run before importing Kivy/SDL2 so metrics and window sizing use true monitor DPI.
+        user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        user32.SetProcessDpiAwarenessContext.restype = ctypes.c_bool
+        if not user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2
+            raise OSError("SetProcessDpiAwarenessContext failed")
+    except Exception:
+        try:
+            if hasattr(ctypes.windll.shcore, "SetProcessDpiAwareness"):
+                try:
+                    ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PER_MONITOR_DPI_AWARE
+                except Exception:
+                    ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            else:
+                user32.SetProcessDPIAware()
+        except Exception:
+            pass
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -20,6 +41,8 @@ from kivy.resources import resource_add_path
 resource_add_path(os.path.dirname(__file__))
 
 Config.set("graphics", "maxfps", "60")
+Config.set("graphics", "vsync", "1")
+Config.set("graphics", "multisamples", "4")
 Config.set("graphics", "width", "860")
 Config.set("graphics", "height", "560")
 Config.set("graphics", "minimum_width", "720")
@@ -29,18 +52,9 @@ Config.set("graphics", "borderless", "0")
 Config.set("graphics", "fullscreen", "0")
 Config.set("input", "mouse", "mouse,multitouch_on_demand")
 
-if platform.system() == "Windows":
-    user32 = ctypes.windll.user32
-    try:
-        if hasattr(ctypes.windll.shcore, "SetProcessDpiAwareness"):
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
-        else:
-            ctypes.windll.user32.SetProcessDPIAware()
-    except Exception:
-        pass
-
 import registers  # noqa: E402, F401
 from carbonkivy.app import CarbonApp
+from carbonkivy.uix.fileuploader import CFileUploader
 from carbonkivy.uix.notification import CNotificationToast
 from carbonkivy.uix.screen import CScreen
 from carbonkivy.uix.screenmanager import CScreenManager
@@ -75,11 +89,16 @@ class CarbonInstaller(CarbonApp):
         self.cli_args = cli_args or parse_installer_args([])
         self.defaults = False
         self._finishing = False
+        self._folder_picker_open = False
         self.theme = config_handler.get("theme", "Gray100")
         self.native_frame = NativeFrame(border_width=5, min_width=720, min_height=480)
         super().__init__(**kwargs)
         self.title = "CarbonInstaller"
         self.load_all_kv_files(os.path.join(self.directory, "View"))
+        self.file_uploader = CFileUploader(
+            filters={"Installer Metadata": ["metadata.toml", "*.toml"]}
+        )
+        self.file_uploader.bind(file=self._on_bundle_file_selected)
         self.manager_screens = UI()
         self.notification = CNotificationToast()
         self.loading_layout = LoadingLayout()
@@ -112,7 +131,9 @@ class CarbonInstaller(CarbonApp):
         if self.installer_model.bundle is not None:
             self.title = f"{self.installer_model.app_name} Setup"
             if self.installer_model.bundle.icon_path is not None:
-                self.icon = str(self.installer_model.bundle.icon_path)
+                icon_p = self.installer_model.bundle.icon_path
+                if platform.system() != "Windows" or icon_p.suffix.lower() != ".ico":
+                    self.icon = str(icon_p)
 
         self.main_screen = MainScreen(name="main screen")
         self.apply_styles()
@@ -154,6 +175,91 @@ class CarbonInstaller(CarbonApp):
         if "toolbar" in self.main_screen.ids:
             self.main_screen.ids.toolbar.view_model = self.installer_model
         self.model_is_changed()
+        if platform.system() == "Windows":
+            Clock.schedule_once(self._apply_window_icon, 0.1)
+
+    def _apply_window_icon(self, _dt=None) -> None:
+        """Apply .ico directly via Win32 WM_SETICON so taskbar/Alt-Tab previews show the app icon."""
+        if platform.system() != "Windows":
+            return
+        from ctypes import wintypes
+
+        kernel32 = ctypes.windll.kernel32
+        user32_local = ctypes.windll.user32
+
+        user32_local.GetActiveWindow.restype = wintypes.HWND
+        user32_local.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+        user32_local.FindWindowW.restype = wintypes.HWND
+        user32_local.GetSystemMetrics.argtypes = [ctypes.c_int]
+        user32_local.GetSystemMetrics.restype = ctypes.c_int
+        user32_local.LoadImageW.argtypes = [
+            wintypes.HINSTANCE,
+            wintypes.LPCWSTR,
+            wintypes.UINT,
+            ctypes.c_int,
+            ctypes.c_int,
+            wintypes.UINT,
+        ]
+        user32_local.LoadImageW.restype = wintypes.HANDLE
+        user32_local.SendMessageW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+        kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+
+        hwnd = user32_local.GetActiveWindow() or user32_local.FindWindowW(
+            None, self.title
+        )
+        if not hwnd:
+            Clock.schedule_once(self._apply_window_icon, 0.1)
+            return
+
+        IMAGE_ICON = 1
+        LR_LOADFROMFILE = 0x0010
+        WM_SETICON = 0x0080
+        ICON_SMALL = 0
+        ICON_BIG = 1
+        cx_small = user32_local.GetSystemMetrics(49) or 16
+        cy_small = user32_local.GetSystemMetrics(50) or 16
+        cx_big = user32_local.GetSystemMetrics(11) or 32
+        cy_big = user32_local.GetSystemMetrics(12) or 32
+
+        icon_path = (
+            self.installer_model.bundle.icon_path
+            if self.installer_model and self.installer_model.bundle
+            else None
+        )
+        h_small = None
+        h_big = None
+        if icon_path is not None and icon_path.suffix.lower() == ".ico" and icon_path.is_file():
+            h_small = user32_local.LoadImageW(
+                None, str(icon_path), IMAGE_ICON, cx_small, cy_small, LR_LOADFROMFILE
+            )
+            h_big = user32_local.LoadImageW(
+                None, str(icon_path), IMAGE_ICON, cx_big, cy_big, LR_LOADFROMFILE
+            )
+
+        if not h_small or not h_big:
+            hinst = kernel32.GetModuleHandleW(None)
+            res_id = ctypes.cast(ctypes.c_void_p(1), wintypes.LPCWSTR)
+            if not h_small:
+                h_small = user32_local.LoadImageW(
+                    hinst, res_id, IMAGE_ICON, cx_small, cy_small, 0
+                )
+            if not h_big:
+                h_big = user32_local.LoadImageW(
+                    hinst, res_id, IMAGE_ICON, cx_big, cy_big, 0
+                )
+
+        if h_small:
+            self._hicon_small = h_small
+            user32_local.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small)
+        if h_big:
+            self._hicon_big = h_big
+            user32_local.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_big)
 
     def _sync_steps(self, current_screen: str) -> None:
         if "step_indicator" in self.main_screen.ids:
@@ -188,40 +294,11 @@ class CarbonInstaller(CarbonApp):
         self.notification.time_caption_enabled = time_caption_enabled
         self.notification.open()
 
-    def _pick_directory(self, title: str, initial_dir: str = "") -> str | None:
-        try:
-            import tkinter as tk
-            from tkinter import filedialog
-
-            root = tk.Tk()
-            root.withdraw()
-            root.attributes("-topmost", True)
-            chosen = filedialog.askdirectory(
-                title=title, initialdir=initial_dir or os.path.expanduser("~")
-            )
-            root.destroy()
-            return chosen or None
-        except Exception as exc:
-            Logger.warning(f"CarbonInstaller: Directory picker unavailable: {exc}")
-            self.notify(
-                title="Folder Picker Unavailable",
-                subtitle="Enter the path directly in the text field.",
-                status="Warning",
-            )
-            return None
-
-    def browse_for_bundle(self) -> None:
-        start = (
-            self.installer_model.bundle_path_display
-            if self.installer_model and self.installer_model.bundle_path_display
-            else os.getcwd()
-        )
-        folder = self._pick_directory(
-            "Select ksproject payload folder (containing metadata.toml)", start
-        )
-        if not folder or not self.installer_model:
+    def _on_bundle_file_selected(self, _instance, value: str | None) -> None:
+        if not value or not self.installer_model:
             return
-        ok = self.installer_model.load_bundle_from_dir(Path(folder))
+        folder = Path(value).parent
+        ok = self.installer_model.load_bundle_from_dir(folder)
         if ok:
             self.notify(
                 title="Bundle Loaded",
@@ -235,15 +312,161 @@ class CarbonInstaller(CarbonApp):
                 status="Error",
             )
 
+    def _pick_directory_windows(
+        self, title: str, initial_dir: str = "", hwnd_owner: int | None = None
+    ) -> str | None:
+        """Open a native Win32 folder picker (SHBrowseForFolderW) without tkinter."""
+        from ctypes import wintypes
+
+        class BROWSEINFOW(ctypes.Structure):
+            _fields_ = [
+                ("hwndOwner", wintypes.HWND),
+                ("pidlRoot", ctypes.c_void_p),
+                ("pszDisplayName", wintypes.LPWSTR),
+                ("lpszTitle", wintypes.LPCWSTR),
+                ("ulFlags", wintypes.UINT),
+                ("lpfn", ctypes.c_void_p),
+                ("lParam", wintypes.LPARAM),
+                ("iImage", ctypes.c_int),
+            ]
+
+        BFFM_INITIALIZED = 1
+        BFFM_SETSELECTIONW = 0x0400 + 103
+        BIF_RETURNONLYFSDIRS = 0x00000001
+        BIF_USENEWUI = 0x00000050
+        COINIT_APARTMENTTHREADED = 0x2
+
+        shell32 = ctypes.windll.shell32
+        ole32 = ctypes.windll.ole32
+        user32_local = ctypes.windll.user32
+
+        shell32.SHBrowseForFolderW.argtypes = [ctypes.POINTER(BROWSEINFOW)]
+        shell32.SHBrowseForFolderW.restype = ctypes.c_void_p
+        shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, wintypes.LPWSTR]
+        shell32.SHGetPathFromIDListW.restype = wintypes.BOOL
+        ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+        ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        ole32.CoInitializeEx.restype = ctypes.c_long
+        user32_local.GetActiveWindow.restype = wintypes.HWND
+        user32_local.SendMessageW.argtypes = [
+            wintypes.HWND,
+            wintypes.UINT,
+            wintypes.WPARAM,
+            wintypes.LPARAM,
+        ]
+
+        hr = ole32.CoInitializeEx(None, COINIT_APARTMENTTHREADED)
+        com_initialized = hr in (0, 1)  # S_OK or S_FALSE
+        try:
+            display_buf = ctypes.create_unicode_buffer(260)
+            init_buf = None
+            cb = None
+            bi = BROWSEINFOW()
+            bi.hwndOwner = hwnd_owner
+            bi.pszDisplayName = ctypes.cast(display_buf, wintypes.LPWSTR)
+            bi.lpszTitle = title
+            bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_USENEWUI
+
+            if initial_dir and Path(initial_dir).is_dir():
+                init_buf = ctypes.create_unicode_buffer(initial_dir)
+                BFFCALLBACK = ctypes.WINFUNCTYPE(
+                    ctypes.c_int,
+                    wintypes.HWND,
+                    wintypes.UINT,
+                    wintypes.LPARAM,
+                    wintypes.LPARAM,
+                )
+
+                def _callback(hwnd, msg, _lparam, data):
+                    if msg == BFFM_INITIALIZED and data:
+                        user32_local.SendMessageW(hwnd, BFFM_SETSELECTIONW, 1, data)
+                    return 0
+
+                cb = BFFCALLBACK(_callback)
+                bi.lpfn = ctypes.cast(cb, ctypes.c_void_p)
+                bi.lParam = ctypes.cast(init_buf, ctypes.c_void_p).value
+
+            pidl = shell32.SHBrowseForFolderW(ctypes.byref(bi))
+            if not pidl:
+                return None
+            try:
+                path_buf = ctypes.create_unicode_buffer(32768)
+                if shell32.SHGetPathFromIDListW(pidl, path_buf):
+                    return path_buf.value or None
+                return None
+            finally:
+                ole32.CoTaskMemFree(pidl)
+        finally:
+            if com_initialized:
+                ole32.CoUninitialize()
+
+    def _pick_directory_async(self, title: str, initial_dir: str, on_selected) -> None:
+        if self._folder_picker_open:
+            return
+        self._folder_picker_open = True
+
+        hwnd_owner = (
+            user32.GetActiveWindow() if platform.system() == "Windows" else None
+        )
+
+        def _worker() -> None:
+            chosen = None
+            error: Exception | None = None
+            try:
+                if platform.system() == "Windows":
+                    chosen = self._pick_directory_windows(
+                        title, initial_dir, hwnd_owner=hwnd_owner
+                    )
+                else:
+                    import tkinter as tk
+                    from tkinter import filedialog
+
+                    root = tk.Tk()
+                    root.withdraw()
+                    root.attributes("-topmost", True)
+                    chosen = filedialog.askdirectory(
+                        title=title, initialdir=initial_dir or os.path.expanduser("~")
+                    ) or None
+                    root.destroy()
+            except Exception as exc:
+                error = exc
+
+            def _done(_dt) -> None:
+                self._folder_picker_open = False
+                if error is not None:
+                    Logger.warning(f"CarbonInstaller: Directory picker unavailable: {error}")
+                    self.notify(
+                        title="Folder Picker Unavailable",
+                        subtitle="Enter the path directly in the text field.",
+                        status="Warning",
+                    )
+                elif chosen:
+                    on_selected(chosen)
+
+            Clock.schedule_once(_done, 0)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def browse_for_bundle(self) -> None:
+        """Select a bundle by picking its metadata.toml via CarbonKivy's CFileUploader."""
+        self.file_uploader.upload_file(
+            filters={"Installer Metadata": ["metadata.toml", "*.toml"]}
+        )
+
     def browse_for_install_dir(self) -> None:
         if not self.installer_model:
             return
-        folder = self._pick_directory(
-            "Select installation directory", self.installer_model.install_dir
+
+        def _apply(folder: str) -> None:
+            if self.installer_model:
+                self.installer_model.install_dir = folder
+                self.installer_model.notify_observers("options screen")
+
+        self._pick_directory_async(
+            "Select installation directory",
+            self.installer_model.install_dir,
+            _apply,
         )
-        if folder:
-            self.installer_model.install_dir = folder
-            self.installer_model.notify_observers("options screen")
 
     def open_install_folder(self) -> None:
         if not self.installer_model or not self.installer_model.result:

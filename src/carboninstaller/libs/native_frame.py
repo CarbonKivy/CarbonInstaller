@@ -120,9 +120,16 @@ class NativeFrame:
         raw_old_ptr = GetWindowLongPtr(hwnd, GWLP_WNDPROC)
         self.old_wndproc = WNDPROC(raw_old_ptr)
 
-        border_w = self.border_width
-        min_w = self.min_width
-        min_h = self.min_height
+        try:
+            user32.GetDpiForWindow.argtypes = [wintypes.HWND]
+            user32.GetDpiForWindow.restype = wintypes.UINT
+            dpi_scale = (user32.GetDpiForWindow(hwnd) or 96) / 96.0
+        except Exception:
+            dpi_scale = 1.0
+
+        border_w = max(4, int(round(self.border_width * dpi_scale)))
+        min_w = int(round(self.min_width * dpi_scale))
+        min_h = int(round(self.min_height * dpi_scale))
 
         def wndproc(hwnd, msg, wparam, lparam):
             try:

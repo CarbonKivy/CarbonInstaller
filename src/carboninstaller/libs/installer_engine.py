@@ -525,6 +525,8 @@ def run_install(
         bundle.launcher_path,
         bundle.icon_path,
         bundle.license_path,
+        bundle.privacy_path,
+        bundle.terms_path,
         bundle.uninstall_path,
     ):
         if src is not None and src.is_file():

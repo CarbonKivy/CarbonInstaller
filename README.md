@@ -2,17 +2,40 @@
 
 A Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/CarbonKivy) and Kivy for apps packaged with **`ksproject windows build --format payload`**.
 
+<details>
+<summary><strong>Showcase — Wizard Screenshots</strong></summary>
+
+<br>
+
+| Step | Screenshot |
+| :--- | :--- |
+| **Welcome (Dark — Gray100)** | ![Welcome screen in dark Gray100 theme](assets/screenshots/welcome-dark.png) |
+| **Welcome (Light — White)** | ![Welcome screen in light White theme](assets/screenshots/welcome-light.png) |
+| **Agreements — License Tab** | ![Agreements screen showing the License tab](assets/screenshots/agreements-license.png) |
+| **Agreements — Privacy Policy Tab** | ![Agreements screen showing the Privacy Policy tab](assets/screenshots/agreements-privacy.png) |
+| **Installation Options** | ![Installation options screen with destination folder and shortcut toggles](assets/screenshots/options.png) |
+| **Install Progress** | ![Install screen showing live progress bar and extraction log](assets/screenshots/install-progress.png) |
+| **Finish** | ![Finish screen confirming installation with Open Folder and Finish actions](assets/screenshots/complete.png) |
+
+</details>
+
 ## Features
 
 - **Carbon UI wizard** — borderless, draggable, resizable window (`860×560`, min `720×480`) with `Gray100` / `White` theme toggle persisted in `~/.carboninstaller/config.json`.
-- **5-step install flow** — Welcome → License (shown when `privacy_agreement_required = true` or a license file is bundled) → Options → Install → Finish.
+- **5-step install flow** — Welcome → Agreements / License (shown when `privacy_agreement_required = true` or any license, privacy, or terms file is bundled, with native CarbonKivy tabs when multiple documents exist) → Options → Install → Finish.
 - **Safe extraction & progress** — checks free disk space, streams `payload.zip` extraction with Zip Slip protection, live progress bar + scrolling log, and cooperative cancellation.
-- **Windows integration** — writes configured registry keys and an Apps & Features uninstall entry (falling back from `HKLM` to `HKCU` when not elevated), creates Desktop and Start Menu `.lnk` shortcuts, and generates `uninstall.cmd` inside the install directory.
-- **Launcher fallback** — launches and creates shortcuts for `<app_name>.exe` / `<entrypoint>.exe`, or falls back to `pythonw.exe -m <entrypoint>` if no `.exe` is present.
+- **Windows integration** — writes configured registry keys and an Apps & Features uninstall entry (`HKLM` when `require_admin = true`, `HKCU` otherwise, with `HKCU` fallback on `PermissionError`), creates Desktop and Start Menu `.lnk` shortcuts, copies the bundled native `uninstall.exe`, and writes `uninstall.dat` (falling back to `uninstall.cmd` when no `uninstall.exe` is bundled).
+- **Launcher fallback & de-elevation** — launches and creates shortcuts for `<app_name>.exe` / `<entrypoint>.exe` (or falls back to `pythonw.exe -m <entrypoint>` if no `.exe` is present). When running elevated for an app with `require_admin = false`, launches the app via Explorer's non-elevated shell token (`CreateProcessWithTokenW`) to avoid double-launch issues (such as Chromium/CEF relaunching itself).
 
 ## Installation
 
-Install into the same environment as `ksproject` (once published), or sync locally during development:
+Install into the same environment as `ksproject` (once published):
+
+```powershell
+uv pip install carboninstaller
+```
+
+Or sync locally during development inside this repository:
 
 ```powershell
 uv sync
@@ -42,6 +65,8 @@ Pass `debug` for a console-enabled build (`project_dist/windows/installer/debug/
 ksproject windows installer debug --installer-path C:\path\to\CarbonInstaller --clean
 ```
 
+`ksproject` stamps `require_admin = true` on the staged installer executable and compiles/injects a native `uninstall.exe` alongside `payload.zip`, `metadata.toml`, `<app_name>.exe`, `icon.ico`, and any bundled legal documents.
+
 `ksproject` resolves `CarbonInstaller` in this order:
 1. `--installer-path` CLI flag
 2. `[tool.kivy-school.windows].installer_path` in `pyproject.toml`
@@ -66,7 +91,7 @@ When no CLI flags are passed, `CarbonInstaller` looks for `metadata.toml` in:
 2. `src/carboninstaller/data/` (or `Lib/site-packages/carboninstaller/data/` when embedded in `<app_name>-setup.exe`)
 3. The current working directory
 
-If none is found, click **Select Bundle** on the Welcome screen to pick a folder manually.
+If no `metadata.toml` is found, pass a bundle directory or `--metadata` / `--bundle-dir` on the command line (the Welcome screen shows a warning banner and keeps **Next** disabled until a valid bundle with `payload.zip` is loaded).
 
 ## `metadata.toml` Schema
 
@@ -94,6 +119,8 @@ privacy_agreement_required = false
 license_file = "LICENSE.txt"
 require_admin = false
 # Optional overrides (auto-detected if omitted):
+# privacy_file = "PRIVACY.txt"
+# terms_file = "TERMS.txt"
 # payload_file = "payload.zip"
 # icon_file = "icon.ico"
 # launcher_exe = "MyApp.exe"
@@ -106,11 +133,17 @@ value_type = "REG_SZ"
 value_data = "{install_dir}"
 ```
 
-- `%ENVVAR%` placeholders in `install_dir` are expanded at runtime.
+- `%ENVVAR%` placeholders in `install_dir` are expanded at runtime. When `install_dir` is omitted, it defaults to `%PROGRAMFILES%\<entrypoint>` if `require_admin = true`, or `%LOCALAPPDATA%\Programs\<entrypoint>` if `require_admin = false`.
 - `{install_dir}` in `registry_keys.value_data` is replaced with the user's chosen destination path.
 - Keep `extract_dir = "env"` when shipping a compiled `ksproject` launcher (`<app_name>.exe`), which looks for `env/` beside it.
 
-Optional companion files placed alongside `metadata.toml` are automatically picked up and copied into the install folder: `<app_name>.exe` (or `<entrypoint>.exe`), `icon.ico` / `icon.png`, and the configured `license_file`.
+Optional companion files placed alongside `metadata.toml` are automatically picked up and copied into the install folder: `<app_name>.exe` (or `<entrypoint>.exe`), `icon.ico` / `icon.png`, `uninstall.exe`, and any bundled legal documents:
+
+- **License:** `LICENSE.txt`, `LICENSE`, `LICENSE.md`, `LICENSE.rst`
+- **Privacy Policy:** `PRIVACY.txt`, `PRIVACY`, `PRIVACY.md`, `PRIVACY.rst`, `PRIVACY_POLICY.txt`, `PRIVACY_POLICY.md`, `PRIVACY_POLICY`
+- **Terms:** `TERMS.txt`, `TERMS`, `TERMS.md`, `TERMS.rst`, `TERMS_OF_SERVICE.txt`, `TERMS_OF_SERVICE.md`, `TERMS_OF_SERVICE`, `EULA.txt`, `EULA`, `EULA.md`
+
+When more than one legal document is present, the Agreements screen displays them as tabs using CarbonKivy's `CTabLayout` / `CTabHeader` / `CTabManager` widgets.
 
 ## Project Structure
 
@@ -125,7 +158,7 @@ src/carboninstaller/
 ├── data/                # Drop-in bundle folder (populated at installer build time)
 ├── libs/
 │   ├── config_handler.py    # JSON theme/settings persistence
-│   ├── installer_engine.py  # Extraction, Zip Slip guard, registry, shortcuts, uninstall.cmd
+│   ├── installer_engine.py  # Extraction, Zip Slip guard, registry, shortcuts, uninstall.exe/dat, de-elevated launch
 │   ├── metadata.py          # metadata.toml parser, CLI args, bundle discovery
 │   └── native_frame.py      # Win32 borderless resizable window frame
 ├── Model/
@@ -146,8 +179,9 @@ src/carboninstaller/
 
 ## Notes
 
-- **Folder picker dialog:** **Select Bundle** and the destination **Browse** button use `tkinter.filedialog` (falling back to a toast message if unavailable). Set `include_tkinter = true` under `[tool.kivy-school.windows]` in `pyproject.toml` if you want the native picker bundled inside the compiled setup exe.
-- **Uninstalling:** Each install writes `uninstall.cmd` to the install folder and registers it under Windows Apps & Features.
+- **Folder picker dialog:** On Windows, the destination **Browse** button opens the native Win32 `SHBrowseForFolderW` dialog via `ctypes` (no `tkinter` required); `tkinter.filedialog` is only used on non-Windows platforms. An internal `browse_for_bundle()` helper is also available using CarbonKivy's `CFileUploader`.
+- **Window & taskbar icon:** On Windows, `.ico` icons are applied directly via Win32 `LoadImageW` + `WM_SETICON` so the taskbar and Alt-Tab preview display the bundled app icon instead of the default Kivy logo.
+- **Uninstalling:** When `uninstall.exe` is bundled (as produced by `ksproject windows installer`), the installer copies it into the install folder, writes `uninstall.dat`, and registers both `UninstallString` and `QuietUninstallString` (`/S`) under Windows Apps & Features. If no native `uninstall.exe` is present, it falls back to generating `uninstall.cmd`.
 
 ## Running Tests
 

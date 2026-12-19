@@ -33,28 +33,28 @@
         size_hint_y: 1
         pos_hint: {"top": 1.0, "right": 1.0}
 
-        CButtonGhost:
+        UIShellButton:
             icon: "light" if app.theme in ("Gray90", "Gray100") else "asleep"
             role: "Medium"
             size_hint_y: 1
-            icon_color: app.icon_secondary
+            -icon_color: app.icon_secondary
             font_size: sp(14)
             on_press: app.toggle_theme()
 
-        CButtonGhost:
+        UIShellButton:
             icon: "subtract--large"
             role: "Medium"
             size_hint_y: 1
-            icon_color: app.icon_secondary
+            -icon_color: app.icon_secondary
             font_size: sp(14)
             on_press: app.minimize_window()
 
-        CButtonGhost:
+        UIShellButton:
             id: btn_max
             icon: "maximize"
             role: "Medium"
             size_hint_y: 1
-            icon_color: app.icon_secondary
+            -icon_color: app.icon_secondary
             font_size: sp(14)
             on_press: app.toggle_maximize()
 
