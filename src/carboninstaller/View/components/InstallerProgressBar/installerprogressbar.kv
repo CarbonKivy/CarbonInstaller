@@ -1,0 +1,23 @@
+<InstallerProgressBar>:
+    size_hint: 1, None
+    height: dp(8)
+
+    canvas.before:
+        Color:
+            rgba: app.layer_02
+        Rectangle:
+            pos: self.pos
+            size: self.size
+
+        Color:
+            rgba:
+                app.support_error if self.has_error else \
+                (app.support_success if self.value >= self.max_value else app.interactive)
+        Rectangle:
+            pos: self.pos
+            size:
+                (
+                self.width * max(0.0, min(1.0, self.value / self.max_value))
+                if self.max_value > 0 else 0,
+                self.height,
+                )

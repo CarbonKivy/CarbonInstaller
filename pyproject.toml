@@ -1,0 +1,54 @@
+[project]
+name = "carboninstaller"
+version = "0.1.0"
+description = "CarbonKivy-based Windows installer runtime for ksproject payload builds."
+readme = "README.md"
+authors = [
+    { name = "Kartavya Shukla", email = "87070473+Novfensec@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "carbonkivy",
+    "kivy==2.3.2",
+]
+
+[project.scripts]
+carboninstaller = "carboninstaller:main"
+
+[build-system]
+requires = ["uv_build>=0.11.14,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ksproject",
+]
+
+[tool.uv.sources]
+carbonkivy = { git = "https://github.com/CarbonKivy/CarbonKivy", rev = "master" }
+ksproject = { git = "https://github.com/kivy-school/ksproject", rev = "devel-win" }
+
+[tool.uv]
+index-strategy = "unsafe-best-match"
+
+[tool.uv.pip]
+extra-index-url = [
+    "https://pypi.kivyschool.com/simple",
+    "https://pypi.anaconda.org/kivyschool/simple",
+]
+
+#### kivy-school configuration ####
+
+[tool.kivy-school]
+app_name = "CarbonInstaller"
+bootstrap = "kivy"
+
+[tool.kivy-school.windows]
+python_version = "3.13.5"
+byte_compile_python = true
+# icon = "src/carboninstaller/assets/icon.png"
+# require_admin = true
+# include_tkinter = false
+# include_files = [
+#     ["env", "./payload.zip", "./metadata.toml"]
+# ]

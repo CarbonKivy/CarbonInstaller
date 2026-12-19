@@ -1,0 +1,136 @@
+<InstallScreenView>:
+    CBoxLayout:
+        orientation: "vertical"
+        size_hint: 1, 1
+        bg_color: app.background
+
+        CBoxLayout:
+            orientation: "vertical"
+            size_hint: 1, 1
+            padding: [dp(36), dp(28), dp(36), dp(16)]
+            spacing: dp(16)
+
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                spacing: dp(6)
+
+                CBoxLayout:
+                    orientation: "horizontal"
+                    adaptive: [False, True]
+
+                    CLabel:
+                        text: root.view_model.current_step if root.view_model else "Installing..."
+                        style: "heading_03"
+                        color: app.text_primary
+                        size_hint_x: 1
+                        text_size: self.width, None
+
+                    CLabel:
+                        text: f"{int(root.view_model.progress)}%" if root.view_model else "0%"
+                        style: "code_02"
+                        color: app.support_error if root.view_model and root.view_model.install_failed else app.text_secondary
+                        halign: "right"
+                        size_hint_x: None
+                        width: dp(56)
+
+                CLabel:
+                    text: root.view_model.current_status if root.view_model else ""
+                    style: "body_compact_01"
+                    color: app.text_secondary
+                    text_size: self.width, None
+                    shorten: True
+                    shorten_from: "center"
+
+            InstallerProgressBar:
+                value: root.view_model.progress if root.view_model else 0
+                has_error: bool(root.view_model and root.view_model.install_failed)
+
+            # Error banner
+            CBoxLayout:
+                orientation: "horizontal"
+                size_hint_y: None
+                bg_color: app.layer_01
+                padding: [dp(16), dp(10)] if root.view_model and root.view_model.install_failed else [0, 0]
+                spacing: dp(10)
+                opacity: 1 if root.view_model and root.view_model.install_failed else 0
+                height: self.minimum_height if root.view_model and root.view_model.install_failed else 0
+
+                canvas.before:
+                    Color:
+                        rgba: app.support_error if root.view_model and root.view_model.install_failed else app.transparent
+                    Rectangle:
+                        pos: self.x, self.y
+                        size: dp(3), self.height
+
+                CIcon:
+                    icon: "error--filled"
+                    font_size: sp(16)
+                    color: app.support_error
+                    pos_hint: {"center_y": 0.5}
+
+                CLabel:
+                    text: root.view_model.install_error if root.view_model else ""
+                    style: "body_compact_01"
+                    color: app.text_primary
+                    text_size: self.width, None
+                    pos_hint: {"center_y": 0.5}
+
+            # Live log panel
+            CBoxLayout:
+                orientation: "vertical"
+                size_hint: 1, 1
+                bg_color: app.layer_01
+                padding: [dp(14), dp(10)]
+
+                CScrollView:
+                    id: log_scroll
+                    bar_width: dp(4)
+                    do_scroll_x: False
+
+                    CLabel:
+                        text: root.log_text
+                        style: "code_01"
+                        typeface: "IBM Plex Mono"
+                        color: app.text_secondary
+                        size_hint_y: None
+                        text_size: self.width, None
+                        height: self.texture_size[1]
+
+        CDivider:
+            size_hint: 1, None
+            height: dp(1)
+
+        CBoxLayout:
+            orientation: "horizontal"
+            size_hint: 1, None
+            height: dp(68)
+            padding: [dp(24), dp(10)]
+            spacing: dp(12)
+            bg_color: app.layer_01
+
+            CButtonGhost:
+                text: "Back"
+                icon: "arrow--left"
+                role: "Large Productive"
+                disabled: bool(root.view_model and root.view_model.installing)
+                opacity: 1 if root.view_model and root.view_model.install_failed else 0
+                on_press: root.go_back()
+
+            Widget:
+                size_hint_x: 1
+
+            CButtonSecondary:
+                text: "Cancel"
+                role: "Large Productive"
+                disabled: not (root.view_model and root.view_model.installing)
+                opacity: 1 if root.view_model and root.view_model.installing else 0
+                on_press: root.cancel_install()
+
+            CButtonPrimary:
+                text: "Retry"
+                icon: "restart"
+                role: "Large Productive"
+                disabled: not (root.view_model and root.view_model.install_failed)
+                opacity: 1 if root.view_model and root.view_model.install_failed else 0
+                on_press: root.retry_install()

@@ -1,0 +1,114 @@
+<CompleteScreenView>:
+    CBoxLayout:
+        orientation: "vertical"
+        size_hint: 1, 1
+        bg_color: app.background
+
+        CBoxLayout:
+            orientation: "vertical"
+            size_hint: 1, 1
+            padding: [dp(36), dp(36), dp(36), dp(20)]
+            spacing: dp(20)
+
+            CBoxLayout:
+                orientation: "horizontal"
+                adaptive: [False, True]
+                spacing: dp(14)
+
+                CIcon:
+                    icon: "checkmark--filled"
+                    font_size: sp(36)
+                    color: app.support_success
+                    pos_hint: {"center_y": 0.5}
+
+                CBoxLayout:
+                    orientation: "vertical"
+                    adaptive: [False, True]
+                    spacing: dp(4)
+                    pos_hint: {"center_y": 0.5}
+
+                    CLabel:
+                        text: f"{root.view_model.app_name} is installed" if root.view_model else "Installation Complete"
+                        style: "heading_04"
+                        color: app.text_primary
+
+                    CLabel:
+                        text: f"Version {root.view_model.app_version} has been successfully installed on this computer." if root.view_model else ""
+                        style: "body_01"
+                        color: app.text_secondary
+                        text_size: self.width, None
+
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                bg_color: app.layer_01
+                padding: [dp(20), dp(16)]
+                spacing: dp(10)
+
+                CLabel:
+                    text: "INSTALLED LOCATION"
+                    style: "label_01"
+                    color: app.text_helper
+
+                CLabel:
+                    text: str(root.view_model.result.install_dir) if root.view_model and root.view_model.result else ""
+                    style: "code_01"
+                    typeface: "IBM Plex Mono"
+                    color: app.text_primary
+                    text_size: self.width, None
+
+                CLabel:
+                    text:
+                        f"{len(root.view_model.result.shortcuts_created)} shortcut(s) created  •  {len(root.view_model.result.registry_written)} registry entry(ies) written" \
+                        if root.view_model and root.view_model.result else ""
+                    style: "helper_text_01"
+                    color: app.text_secondary
+
+            CBoxLayout:
+                orientation: "horizontal"
+                adaptive: [False, True]
+                spacing: dp(12)
+                opacity: 1 if root.view_model and root.view_model.result and root.view_model.result.launcher_path else 0
+                disabled: not (root.view_model and root.view_model.result and root.view_model.result.launcher_path)
+
+                CCheckbox:
+                    id: launch_cb
+                    active: root.view_model.launch_on_finish if root.view_model else False
+                    pos_hint: {"center_y": 0.5}
+                    on_active: root.on_launch_toggle(self.active)
+
+                CLabel:
+                    text: f"Launch {root.view_model.app_name} now" if root.view_model else "Launch app now"
+                    style: "body_compact_01"
+                    color: app.text_primary
+                    pos_hint: {"center_y": 0.5}
+
+            Widget:
+                size_hint_y: 1
+
+        CDivider:
+            size_hint: 1, None
+            height: dp(1)
+
+        CBoxLayout:
+            orientation: "horizontal"
+            size_hint: 1, None
+            height: dp(68)
+            padding: [dp(24), dp(10)]
+            spacing: dp(12)
+            bg_color: app.layer_01
+
+            CButtonSecondary:
+                text: "Open Folder"
+                icon: "folder--open"
+                role: "Large Productive"
+                on_press: app.open_install_folder()
+
+            Widget:
+                size_hint_x: 1
+
+            CButtonPrimary:
+                text: "Finish"
+                icon: "launch"
+                role: "Large Productive"
+                on_press: app.finish_installer()

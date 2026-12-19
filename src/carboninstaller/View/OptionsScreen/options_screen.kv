@@ -1,0 +1,153 @@
+<OptionsScreenView>:
+    CBoxLayout:
+        orientation: "vertical"
+        size_hint: 1, 1
+        bg_color: app.background
+
+        CBoxLayout:
+            orientation: "vertical"
+            size_hint: 1, 1
+            padding: [dp(36), dp(28), dp(36), dp(16)]
+            spacing: dp(22)
+
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                spacing: dp(4)
+
+                CLabel:
+                    text: "Installation Options"
+                    style: "heading_03"
+                    color: app.text_primary
+
+                CLabel:
+                    text: "Choose where to install the application and which shortcuts to create."
+                    style: "body_compact_01"
+                    color: app.text_secondary
+
+            # Destination input
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                spacing: dp(24)
+
+                CTextInputLayout:
+                    id: dir_layout
+                    size_hint_x: 1
+
+                    CTextInputLabel:
+                        text: "Destination Folder"
+
+                    CTextInput:
+                        id: install_dir_input
+                        text: root.view_model.install_dir if root.view_model else ""
+                        hint_text: "C:\\Program Files\\MyApp"
+                        multiline: False
+                        on_text: root.on_install_dir_text(self.text)
+
+                    CTextInputTrailingIconButton:
+                        icon: "folder--open"
+                        on_press: app.browse_for_install_dir()
+
+                    CTextInputHelperText:
+                        text:
+                            f"Payload extraction path: {root.view_model.extract_dir}" \
+                            if root.view_model and root.view_model.extract_dir not in ("", ".") else \
+                            "Files will be extracted directly into the destination folder."
+
+            # Shortcuts card
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                bg_color: app.layer_01
+                padding: [dp(20), dp(16)]
+                spacing: dp(14)
+
+                CLabel:
+                    text: "SHORTCUTS"
+                    style: "label_01"
+                    color: app.text_helper
+
+                CBoxLayout:
+                    orientation: "horizontal"
+                    adaptive: [False, True]
+                    spacing: dp(12)
+
+                    CCheckbox:
+                        id: desktop_cb
+                        active: root.view_model.create_desktop_shortcut if root.view_model else True
+                        pos_hint: {"center_y": 0.5}
+                        on_active: root.on_desktop_toggle(self.active)
+
+                    CLabel:
+                        text: "Create a Desktop shortcut"
+                        style: "body_compact_01"
+                        color: app.text_primary
+                        pos_hint: {"center_y": 0.5}
+
+                CBoxLayout:
+                    orientation: "horizontal"
+                    adaptive: [False, True]
+                    spacing: dp(12)
+
+                    CCheckbox:
+                        id: menu_cb
+                        active: root.view_model.create_start_menu_shortcut if root.view_model else True
+                        pos_hint: {"center_y": 0.5}
+                        on_active: root.on_start_menu_toggle(self.active)
+
+                    CLabel:
+                        text: "Create a Start Menu shortcut"
+                        style: "body_compact_01"
+                        color: app.text_primary
+                        pos_hint: {"center_y": 0.5}
+
+            # Admin note
+            CBoxLayout:
+                orientation: "horizontal"
+                adaptive: [False, True]
+                spacing: dp(10)
+                opacity: 1 if root.view_model and root.view_model.require_admin else 0
+
+                CIcon:
+                    icon: "security"
+                    font_size: sp(16)
+                    color: app.support_info
+                    pos_hint: {"center_y": 0.5}
+
+                CLabel:
+                    text: "Administrator privileges recommended for this install path and registry keys."
+                    style: "helper_text_01"
+                    color: app.text_secondary
+                    text_size: self.width, None
+                    pos_hint: {"center_y": 0.5}
+
+            Widget:
+                size_hint_y: 1
+
+        CDivider:
+            size_hint: 1, None
+            height: dp(1)
+
+        CBoxLayout:
+            orientation: "horizontal"
+            size_hint: 1, None
+            height: dp(68)
+            padding: [dp(24), dp(10)]
+            spacing: dp(12)
+            bg_color: app.layer_01
+
+            CButtonGhost:
+                text: "Back"
+                icon: "arrow--left"
+                role: "Large Productive"
+                on_press: root.go_back()
+
+            Widget:
+                size_hint_x: 1
+
+            CButtonPrimary:
+                text: "Install"
+                icon: "download"
+                role: "Large Productive"
+                on_press: root.start_install()

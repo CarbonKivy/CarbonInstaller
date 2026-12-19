@@ -1,0 +1,67 @@
+<InstallerToolbar>:
+    size_hint: 1, None
+    height: dp(40)
+    bg_color: app.layer_01
+
+    CBoxLayout:
+        adaptive: [True, True]
+        pos_hint: {"x": 0.0, "center_y": 0.5}
+        spacing: dp(10)
+        padding: [dp(16), 0]
+
+        CIcon:
+            icon: "package"
+            font_size: sp(18)
+            color: app.interactive
+            pos_hint: {"center_y": 0.5}
+
+        CLabelNeutral:
+            text: root.title_text
+            style: "heading_compact_01"
+            color: app.text_primary
+            pos_hint: {"center_y": 0.5}
+
+        CLabelNeutral:
+            text: root.subtitle_text
+            style: "label_01"
+            color: app.text_secondary
+            pos_hint: {"center_y": 0.5}
+
+    CBoxLayout:
+        id: btn_group
+        adaptive: [True, False]
+        size_hint_y: 1
+        pos_hint: {"top": 1.0, "right": 1.0}
+
+        CButtonGhost:
+            icon: "light" if app.theme in ("Gray90", "Gray100") else "asleep"
+            role: "Medium"
+            size_hint_y: 1
+            icon_color: app.icon_secondary
+            font_size: sp(14)
+            on_press: app.toggle_theme()
+
+        CButtonGhost:
+            icon: "subtract--large"
+            role: "Medium"
+            size_hint_y: 1
+            icon_color: app.icon_secondary
+            font_size: sp(14)
+            on_press: app.minimize_window()
+
+        CButtonGhost:
+            id: btn_max
+            icon: "maximize"
+            role: "Medium"
+            size_hint_y: 1
+            icon_color: app.icon_secondary
+            font_size: sp(14)
+            on_press: app.toggle_maximize()
+
+        CButtonDanger:
+            variant: "Ghost"
+            role: "Medium"
+            size_hint_y: 1
+            font_size: sp(14)
+            icon: "close--large"
+            on_press: app.close_window()

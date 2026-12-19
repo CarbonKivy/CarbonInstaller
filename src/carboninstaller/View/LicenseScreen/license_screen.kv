@@ -1,0 +1,89 @@
+<LicenseScreenView>:
+    CBoxLayout:
+        orientation: "vertical"
+        size_hint: 1, 1
+        bg_color: app.background
+
+        CBoxLayout:
+            orientation: "vertical"
+            size_hint: 1, 1
+            padding: [dp(36), dp(28), dp(36), dp(16)]
+            spacing: dp(16)
+
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                spacing: dp(4)
+
+                CLabel:
+                    text: "License Agreement"
+                    style: "heading_03"
+                    color: app.text_primary
+
+                CLabel:
+                    text: "Review the terms below before continuing installation."
+                    style: "body_compact_01"
+                    color: app.text_secondary
+
+            CBoxLayout:
+                orientation: "vertical"
+                size_hint: 1, 1
+                bg_color: app.layer_01
+                padding: [dp(16), dp(12)]
+
+                CScrollView:
+                    bar_width: dp(4)
+                    do_scroll_x: False
+
+                    CLabel:
+                        text: root.view_model.license_text if root.view_model else ""
+                        style: "code_01"
+                        typeface: "IBM Plex Mono"
+                        color: app.text_primary
+                        size_hint_y: None
+                        text_size: self.width, None
+                        height: self.texture_size[1]
+
+            CBoxLayout:
+                orientation: "horizontal"
+                adaptive: [False, True]
+                spacing: dp(12)
+
+                CCheckbox:
+                    id: accept_cb
+                    pos_hint: {"center_y": 0.5}
+                    on_active: root.on_accept_toggle(self.active)
+
+                CLabel:
+                    text: "I accept the terms in the license agreement."
+                    style: "body_compact_01"
+                    color: app.text_primary
+                    pos_hint: {"center_y": 0.5}
+
+        CDivider:
+            size_hint: 1, None
+            height: dp(1)
+
+        CBoxLayout:
+            orientation: "horizontal"
+            size_hint: 1, None
+            height: dp(68)
+            padding: [dp(24), dp(10)]
+            spacing: dp(12)
+            bg_color: app.layer_01
+
+            CButtonGhost:
+                text: "Back"
+                icon: "arrow--left"
+                role: "Large Productive"
+                on_press: root.go_back()
+
+            Widget:
+                size_hint_x: 1
+
+            CButtonPrimary:
+                text: "Next"
+                icon: "arrow--right"
+                role: "Large Productive"
+                disabled: not (root.view_model and root.view_model.license_accepted)
+                on_press: root.go_next()

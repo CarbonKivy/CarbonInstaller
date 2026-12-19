@@ -1,0 +1,76 @@
+#: import FT kivy.uix.screenmanager.FadeTransition
+
+<MainScreen>:
+    CBoxLayout:
+        id: main_layout
+        orientation: "vertical"
+        size_hint: 1, 1
+        bg_color: app.background
+
+        InstallerToolbar:
+            id: toolbar
+
+        CDivider:
+            size_hint: 1, None
+            height: dp(1)
+
+        CBoxLayout:
+            orientation: "horizontal"
+            size_hint: 1, 1
+
+            StepIndicator:
+                id: step_indicator
+                size_hint_x: None
+                width: dp(216)
+
+            CDivider:
+                size_hint: None, 1
+                width: dp(1)
+
+            CBoxLayout:
+                id: content_area
+                orientation: "vertical"
+                size_hint: 1, 1
+                bg_color: app.background
+
+<CScreenManager>:
+    transition: FT(duration=0.14, clearcolor=app.background)
+
+<LoadingLayout>:
+    size_hint: 1, 1
+
+    CLoadingIndicator:
+        role: "Large"
+
+<BanLayout>:
+    bg_color: app.background
+
+    CBoxLayout:
+        orientation: "vertical"
+        adaptive: [False, True]
+        size_hint_x: None
+        width: dp(460)
+        spacing: dp(24)
+
+        CIcon:
+            icon: "error--filled"
+            font_size: sp(96)
+            color: app.support_error
+            pos_hint: {"center_x": 0.5}
+
+        CLabel:
+            text: "An unexpected error occurred.\nPlease restart the installer."
+            style: "heading_03"
+            halign: "center"
+
+        CLink:
+            pos_hint: {"center_x": 0.5}
+            role: "Large"
+            on_press:
+                app.ban_state(False)
+
+            CLinkText:
+                text: "Dismiss"
+
+            CLinkIcon:
+                icon: "restart"

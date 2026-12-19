@@ -1,0 +1,81 @@
+<StepRow>:
+    orientation: "horizontal"
+    size_hint: 1, None
+    height: dp(40)
+    padding: [dp(20), 0, dp(16), 0]
+    spacing: dp(12)
+    bg_color: app.layer_02 if root.is_active else app.transparent
+
+    canvas.before:
+        Color:
+            rgba: app.border_interactive if root.is_active else app.transparent
+        Rectangle:
+            pos: self.x, self.y
+            size: dp(3), self.height
+
+    CIcon:
+        icon:
+            "checkmark--filled" if root.state == "done" else \
+            ("in-progress" if root.state == "active" else "pending")
+        font_size: sp(16)
+        color:
+            app.support_success if root.state == "done" else \
+            (app.interactive if root.state == "active" else app.icon_secondary)
+        pos_hint: {"center_y": 0.5}
+
+    CLabel:
+        text: root.label
+        style: "heading_compact_01" if root.is_active else "body_compact_01"
+        color: app.text_primary if root.is_active or root.state == "done" else app.text_secondary
+        pos_hint: {"center_y": 0.5}
+
+
+<StepIndicator>:
+    orientation: "vertical"
+    bg_color: app.layer_01
+    padding: [0, dp(24), 0, dp(20)]
+    spacing: dp(16)
+
+    CBoxLayout:
+        orientation: "vertical"
+        adaptive: [False, True]
+        padding: [dp(20), 0, dp(16), dp(8)]
+        spacing: dp(4)
+
+        CLabel:
+            text: "INSTALLATION"
+            style: "label_01"
+            color: app.text_helper
+
+        CLabel:
+            text: root.view_model.app_name if root.view_model else "CarbonInstaller"
+            style: "heading_02"
+            color: app.text_primary
+            text_size: self.width, None
+            shorten: True
+            shorten_from: "right"
+
+    CBoxLayout:
+        id: steps_container
+        orientation: "vertical"
+        adaptive: [False, True]
+        spacing: dp(2)
+
+    Widget:
+        size_hint_y: 1
+
+    CBoxLayout:
+        orientation: "vertical"
+        adaptive: [False, True]
+        padding: [dp(20), 0, dp(16), 0]
+        spacing: dp(4)
+
+        CLabel:
+            text: "Powered by CarbonKivy"
+            style: "helper_text_01"
+            color: app.text_helper
+
+        CLabel:
+            text: f"Python {root.view_model.python_version}" if root.view_model and root.view_model.python_version else "ksproject payload"
+            style: "code_01"
+            color: app.text_helper

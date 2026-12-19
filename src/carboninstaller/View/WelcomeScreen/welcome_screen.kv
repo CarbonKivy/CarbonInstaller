@@ -1,0 +1,157 @@
+<WelcomeScreenView>:
+    CBoxLayout:
+        orientation: "vertical"
+        size_hint: 1, 1
+        bg_color: app.background
+
+        CBoxLayout:
+            orientation: "vertical"
+            size_hint: 1, 1
+            padding: [dp(36), dp(32), dp(36), dp(20)]
+            spacing: dp(20)
+
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                spacing: dp(8)
+
+                CLabel:
+                    text: f"Install {root.view_model.app_name}" if root.view_model and root.view_model.bundle else "CarbonInstaller"
+                    style: "heading_04"
+                    color: app.text_primary
+                    text_size: self.width, None
+
+                CLabel:
+                    text:
+                        (root.view_model.app_description or f"Setup will guide you through installing {root.view_model.app_name} on this computer.") \
+                        if root.view_model and root.view_model.bundle else \
+                        "Load a ksproject Windows payload bundle (metadata.toml + payload.zip) to begin installation."
+                    style: "body_01"
+                    color: app.text_secondary
+                    text_size: self.width, None
+
+            # Metadata summary card
+            CBoxLayout:
+                orientation: "vertical"
+                adaptive: [False, True]
+                bg_color: app.layer_01
+                padding: [dp(20), dp(16)]
+                spacing: dp(12)
+                opacity: 1 if root.view_model and root.view_model.bundle else 0
+                disabled: not (root.view_model and root.view_model.bundle)
+
+                CGridLayout:
+                    cols: 2
+                    adaptive: [False, True]
+                    spacing: [dp(24), dp(10)]
+
+                    CLabel:
+                        text: "Version"
+                        style: "label_01"
+                        color: app.text_helper
+                        size_hint_x: 0.35
+
+                    CLabel:
+                        text: root.view_model.app_version if root.view_model else ""
+                        style: "body_compact_01"
+                        color: app.text_primary
+
+                    CLabel:
+                        text: "Publisher"
+                        style: "label_01"
+                        color: app.text_helper
+                        size_hint_x: 0.35
+
+                    CLabel:
+                        text: root.view_model.app_author if root.view_model else ""
+                        style: "body_compact_01"
+                        color: app.text_primary
+
+                    CLabel:
+                        text: "Runtime"
+                        style: "label_01"
+                        color: app.text_helper
+                        size_hint_x: 0.35
+
+                    CLabel:
+                        text: f"Python {root.view_model.python_version} ({root.view_model.architecture})" if root.view_model else ""
+                        style: "code_01"
+                        color: app.text_primary
+
+                    CLabel:
+                        text: "Payload"
+                        style: "label_01"
+                        color: app.text_helper
+                        size_hint_x: 0.35
+
+                    CLabel:
+                        text: root.view_model.payload_size if root.view_model else ""
+                        style: "code_01"
+                        color: app.support_success if root.view_model and root.view_model.payload_ready else app.support_error
+
+            # Bundle error / missing banner
+            CBoxLayout:
+                orientation: "horizontal"
+                size_hint_y: None
+                bg_color: app.layer_01
+                padding: [dp(16), dp(12)] if root.view_model and root.view_model.bundle_error else [0, 0]
+                spacing: dp(12)
+                opacity: 1 if root.view_model and root.view_model.bundle_error else 0
+                height: self.minimum_height if root.view_model and root.view_model.bundle_error else 0
+
+                canvas.before:
+                    Color:
+                        rgba: app.support_warning if root.view_model and root.view_model.bundle_error else app.transparent
+                    Rectangle:
+                        pos: self.x, self.y
+                        size: dp(3), self.height
+
+                CIcon:
+                    icon: "warning--filled"
+                    font_size: sp(18)
+                    color: app.support_warning
+                    pos_hint: {"center_y": 0.5}
+
+                CLabel:
+                    text: root.view_model.bundle_error if root.view_model else ""
+                    style: "body_compact_01"
+                    color: app.text_primary
+                    text_size: self.width, None
+                    pos_hint: {"center_y": 0.5}
+
+            Widget:
+                size_hint_y: 1
+
+        CDivider:
+            size_hint: 1, None
+            height: dp(1)
+
+        # Footer
+        CBoxLayout:
+            orientation: "horizontal"
+            size_hint: 1, None
+            height: dp(68)
+            padding: [dp(24), dp(10)]
+            spacing: dp(12)
+            bg_color: app.layer_01
+
+            CButtonSecondary:
+                text: "Select Bundle"
+                icon: "folder--open"
+                role: "Large Productive"
+                on_press: app.browse_for_bundle()
+
+            Widget:
+                size_hint_x: 1
+
+            CButtonGhost:
+                text: "Cancel"
+                role: "Large Productive"
+                on_press: app.close_window()
+
+            CButtonPrimary:
+                text: "Next"
+                icon: "arrow--right"
+                role: "Large Productive"
+                disabled: not (root.view_model and root.view_model.payload_ready)
+                on_press: root.go_next()
