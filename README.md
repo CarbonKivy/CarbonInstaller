@@ -1,101 +1,87 @@
 # CarbonInstaller
 
-A Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/CarbonKivy) and Kivy for apps packaged with **`ksproject windows build --format payload`**.
+Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/CarbonKivy) and Kivy for `ksproject windows build --format payload`.
+
+[![GitHub Sponsors](https://img.shields.io/badge/Donate-GitHub%20Sponsors-ea4aaa?style=flat&logo=githubsponsors)](https://github.com/sponsors/novfensec)
+[![PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=flat&logo=paypal)](https://paypal.me/KARTAVYASHUKLA)
+[![CarbonKivy Docs](https://img.shields.io/badge/Docs-CarbonKivy-0f62fe?style=flat&logo=readthedocs)](https://carbonkivy.readthedocs.io/)
+[![ksproject](https://img.shields.io/badge/GitHub-ksproject-181717?style=flat&logo=github)](https://github.com/kivy-school/ksproject)
 
 <details>
-<summary><strong>Showcase — Wizard Screenshots</strong></summary>
+<summary><b>Screenshots</b></summary>
 
-<br>
-
-| Step | Screenshot |
+| Screen | Preview |
 | :--- | :--- |
-| **Welcome (Dark — Gray100)** | ![Welcome screen in dark Gray100 theme](assets/screenshots/welcome-dark.png) |
-| **Welcome (Light — White)** | ![Welcome screen in light White theme](assets/screenshots/welcome-light.png) |
-| **Agreements — License Tab** | ![Agreements screen showing the License tab](assets/screenshots/agreements-license.png) |
-| **Agreements — Privacy Policy Tab** | ![Agreements screen showing the Privacy Policy tab](assets/screenshots/agreements-privacy.png) |
-| **Installation Options** | ![Installation options screen with destination folder and shortcut toggles](assets/screenshots/options.png) |
-| **Install Progress** | ![Install screen showing live progress bar and extraction log](assets/screenshots/install-progress.png) |
-| **Finish** | ![Finish screen confirming installation with Open Folder and Finish actions](assets/screenshots/complete.png) |
+| Welcome (Dark) | ![Welcome dark](assets/screenshots/welcome-dark.png) |
+| Welcome (Light) | ![Welcome light](assets/screenshots/welcome-light.png) |
+| Agreements: License | ![Agreements license](assets/screenshots/agreements-license.png) |
+| Agreements: Privacy | ![Agreements privacy](assets/screenshots/agreements-privacy.png) |
+| Options | ![Options](assets/screenshots/options.png) |
+| Install | ![Install progress](assets/screenshots/install-progress.png) |
+| Finish | ![Complete](assets/screenshots/complete.png) |
 
 </details>
 
 ## Features
 
-- **Carbon UI wizard** — borderless, draggable, resizable window (`860×560`, min `720×480`) with `Gray100` / `White` theme toggle persisted in `~/.carboninstaller/config.json`.
-- **5-step install flow** — Welcome → Agreements / License (shown when `privacy_agreement_required = true` or any license, privacy, or terms file is bundled, with native CarbonKivy tabs when multiple documents exist) → Options → Install → Finish.
-- **Safe extraction & progress** — checks free disk space, streams `payload.zip` extraction with Zip Slip protection, live progress bar + scrolling log, and cooperative cancellation.
-- **Windows integration** — writes configured registry keys and an Apps & Features uninstall entry (`HKLM` when `require_admin = true`, `HKCU` otherwise, with `HKCU` fallback on `PermissionError`), creates Desktop and Start Menu `.lnk` shortcuts, copies the bundled native `uninstall.exe`, and writes `uninstall.dat` (falling back to `uninstall.cmd` when no `uninstall.exe` is bundled).
-- **Launcher fallback & de-elevation** — launches and creates shortcuts for `<app_name>.exe` / `<entrypoint>.exe` (or falls back to `pythonw.exe -m <entrypoint>` if no `.exe` is present). When running elevated for an app with `require_admin = false`, launches the app via Explorer's non-elevated shell token (`CreateProcessWithTokenW`) to avoid double-launch issues (such as Chromium/CEF relaunching itself).
+It opens a borderless, resizable `860x560` window (min `720x480`) with Per-Monitor DPI v2, `4x` MSAA, VSync, a persisted `Gray100`/`White` theme (`~/.carboninstaller/config.json`), a native Win32 folder picker (`SHBrowseForFolderW`, falling back to `tkinter.filedialog` off Windows), and Win32 `.ico` taskbar icons via `LoadImageW` and `WM_SETICON`.
 
-## Installation
+The wizard walks through Welcome, Agreements, Options, Install, and Finish. Agreements appear when `privacy_agreement_required = true` or any license, privacy, or terms file is bundled, using CarbonKivy tabs when multiple files exist. Install checks free disk space, streams `payload.zip` with Zip Slip protection, shows a live log, and supports cancel.
 
-Install into the same environment as `ksproject` (once published):
+On Windows it writes configured registry keys and an Apps & Features entry (`HKLM` if `require_admin = true`, else `HKCU`, with `HKCU` fallback on `PermissionError`), creates Desktop and Start Menu `.lnk` shortcuts, and installs `uninstall.exe` with `uninstall.dat` (`/S` silent support, falling back to `uninstall.cmd` if missing). It targets `<app_name>.exe`, `<entrypoint>.exe`, or `pythonw.exe -m <entrypoint>`, and drops elevation via `CreateProcessWithTokenW` when launching an app with `require_admin = false` from an elevated installer.
+
+## Install
 
 ```powershell
 uv pip install carboninstaller
 ```
 
-Or sync locally during development inside this repository:
+Local dev:
 
 ```powershell
 uv sync
 ```
 
-## Quick Start with `ksproject`
-
-From your Windows app project directory:
+## Build with `ksproject`
 
 ```powershell
-# 1. Build payload.zip, metadata.toml, and <app_name>.exe
 ksproject windows build --format payload
-
-# 2. Wrap them into a standalone setup executable
 ksproject windows installer
 ```
 
-Output lands at:
+Output: `project_dist/windows/installer/release/<app_name>-setup.exe`
 
-```text
-project_dist/windows/installer/release/<app_name>-setup.exe
-```
-
-Pass `debug` for a console-enabled build (`project_dist/windows/installer/debug/`), `--installer-path PATH` to point at a local `CarbonInstaller` checkout, or `--clean` to rebuild from scratch:
+Debug / custom path / clean:
 
 ```powershell
 ksproject windows installer debug --installer-path C:\path\to\CarbonInstaller --clean
 ```
 
-`ksproject` stamps `require_admin = true` on the staged installer executable and compiles/injects a native `uninstall.exe` alongside `payload.zip`, `metadata.toml`, `<app_name>.exe`, `icon.ico`, and any bundled legal documents.
+`ksproject` sets `require_admin = true` on the staged installer and injects `uninstall.exe`, `payload.zip`, `metadata.toml`, `<app_name>.exe`, `icon.ico`, and any legal docs.
 
-`ksproject` resolves `CarbonInstaller` in this order:
-1. `--installer-path` CLI flag
+`CarbonInstaller` resolution order:
+1. `--installer-path`
 2. `[tool.kivy-school.windows].installer_path` in `pyproject.toml`
-3. `CARBONINSTALLER_PATH` environment variable
-4. Sibling `CarbonInstaller/` checkout next to the `ksproject` repository root
+3. `CARBONINSTALLER_PATH` env var
+4. Sibling `CarbonInstaller/` next to the `ksproject` repo root
 5. Installed `carboninstaller` package in the active venv
 
-## Running Standalone (CLI & Bundle Discovery)
-
-You can run `CarbonInstaller` directly against any payload directory:
+## Standalone CLI
 
 ```powershell
 carboninstaller path\to\bundle
-# or explicitly:
 carboninstaller --metadata path\to\metadata.toml --payload path\to\payload.zip
-# or:
 carboninstaller --bundle-dir path\to\bundle
 ```
 
-When no CLI flags are passed, `CarbonInstaller` looks for `metadata.toml` in:
-1. The directory containing `sys.executable`
-2. `src/carboninstaller/data/` (or `Lib/site-packages/carboninstaller/data/` when embedded in `<app_name>-setup.exe`)
-3. The current working directory
+Default `metadata.toml` search order when no flags are passed:
+1. Directory containing `sys.executable`
+2. `src/carboninstaller/data/` (or `Lib/site-packages/carboninstaller/data/` in built setup exe)
+3. Current working directory
 
-If no `metadata.toml` is found, pass a bundle directory or `--metadata` / `--bundle-dir` on the command line (the Welcome screen shows a warning banner and keeps **Next** disabled until a valid bundle with `payload.zip` is loaded).
+No bundle found: Welcome screen shows a warning banner and keeps **Next** disabled until a valid bundle is provided.
 
-## `metadata.toml` Schema
-
-Generated by `ksproject windows build --format payload`:
+## `metadata.toml`
 
 ```toml
 [app]
@@ -133,57 +119,51 @@ value_type = "REG_SZ"
 value_data = "{install_dir}"
 ```
 
-- `%ENVVAR%` placeholders in `install_dir` are expanded at runtime. When `install_dir` is omitted, it defaults to `%PROGRAMFILES%\<entrypoint>` if `require_admin = true`, or `%LOCALAPPDATA%\Programs\<entrypoint>` if `require_admin = false`.
-- `{install_dir}` in `registry_keys.value_data` is replaced with the user's chosen destination path.
-- Keep `extract_dir = "env"` when shipping a compiled `ksproject` launcher (`<app_name>.exe`), which looks for `env/` beside it.
+- `%ENVVAR%` in `install_dir` is expanded at runtime. Default if omitted: `%PROGRAMFILES%\<entrypoint>` (`require_admin = true`) or `%LOCALAPPDATA%\Programs\<entrypoint>` (`require_admin = false`).
+- `{install_dir}` in `registry_keys.value_data` maps to the chosen install path.
+- Keep `extract_dir = "env"` for `ksproject` launchers.
 
-Optional companion files placed alongside `metadata.toml` are automatically picked up and copied into the install folder: `<app_name>.exe` (or `<entrypoint>.exe`), `icon.ico` / `icon.png`, `uninstall.exe`, and any bundled legal documents:
+Auto-detected companion files next to `metadata.toml`:
+- Launcher: `<app_name>.exe`, `<entrypoint>.exe`
+- Icon: `icon.ico`, `icon.png`
+- Uninstaller: `uninstall.exe`
+- License: `LICENSE.txt`, `LICENSE`, `LICENSE.md`, `LICENSE.rst`
+- Privacy: `PRIVACY.txt`, `PRIVACY`, `PRIVACY.md`, `PRIVACY.rst`, `PRIVACY_POLICY.txt`, `PRIVACY_POLICY.md`, `PRIVACY_POLICY`
+- Terms: `TERMS.txt`, `TERMS`, `TERMS.md`, `TERMS.rst`, `TERMS_OF_SERVICE.txt`, `TERMS_OF_SERVICE.md`, `TERMS_OF_SERVICE`, `EULA.txt`, `EULA`, `EULA.md`
 
-- **License:** `LICENSE.txt`, `LICENSE`, `LICENSE.md`, `LICENSE.rst`
-- **Privacy Policy:** `PRIVACY.txt`, `PRIVACY`, `PRIVACY.md`, `PRIVACY.rst`, `PRIVACY_POLICY.txt`, `PRIVACY_POLICY.md`, `PRIVACY_POLICY`
-- **Terms:** `TERMS.txt`, `TERMS`, `TERMS.md`, `TERMS.rst`, `TERMS_OF_SERVICE.txt`, `TERMS_OF_SERVICE.md`, `TERMS_OF_SERVICE`, `EULA.txt`, `EULA`, `EULA.md`
-
-When more than one legal document is present, the Agreements screen displays them as tabs using CarbonKivy's `CTabLayout` / `CTabHeader` / `CTabManager` widgets.
-
-## Project Structure
+## Structure
 
 ```text
 src/carboninstaller/
-├── __init__.py          # CLI entrypoint forwarding args to app.main
-├── __main__.py          # python -m carboninstaller
-├── app.py               # CarbonInstaller(CarbonApp) shell & window controls
-├── registers.py         # Auto-registers View/**/components/* in Kivy Factory
-├── root.py              # Package root path helper
-├── assets/              # UI/brand assets
-├── data/                # Drop-in bundle folder (populated at installer build time)
-├── libs/
-│   ├── config_handler.py    # JSON theme/settings persistence
-│   ├── installer_engine.py  # Extraction, Zip Slip guard, registry, shortcuts, uninstall.exe/dat, de-elevated launch
-│   ├── metadata.py          # metadata.toml parser, CLI args, bundle discovery
-│   └── native_frame.py      # Win32 borderless resizable window frame
-├── Model/
-│   ├── base_model.py        # Observer-based BaseScreenModel
-│   └── installer_model.py   # Wizard state & background install worker
-├── Utility/
-│   └── observer.py          # Observer mixin
-└── View/
-    ├── base_screen.{py,kv}  # MainScreen shell & overlay layouts
-    ├── screens.py           # Screen registry
-    ├── components/          # InstallerToolbar, StepIndicator, InstallerProgressBar
-    ├── WelcomeScreen/
-    ├── LicenseScreen/
-    ├── OptionsScreen/
-    ├── InstallScreen/
-    └── CompleteScreen/
+  __init__.py          CLI entrypoint
+  __main__.py          python -m carboninstaller
+  app.py               App shell, DPI, MSAA, VSync, window controls
+  registers.py         Kivy Factory component registration
+  root.py              Package root path
+  assets/              App assets
+  data/                Embedded bundle folder
+  libs/
+    config_handler.py    Theme/config persistence
+    installer_engine.py  Extract, Zip Slip guard, registry, shortcuts, uninstall, launch
+    metadata.py          metadata.toml parser and bundle discovery
+    native_frame.py      Win32 borderless frame and DPI-scaled resize bounds
+  Model/
+    base_model.py        Observer base model
+    installer_model.py   Wizard state and install worker thread
+  Utility/
+    observer.py          Observer mixin
+  View/
+    base_screen.{py,kv}  Shell and overlays
+    screens.py           Screen map
+    components/          InstallerToolbar, StepIndicator, InstallerProgressBar
+    WelcomeScreen/
+    LicenseScreen/
+    OptionsScreen/
+    InstallScreen/
+    CompleteScreen/
 ```
 
-## Notes
-
-- **Folder picker dialog:** On Windows, the destination **Browse** button opens the native Win32 `SHBrowseForFolderW` dialog via `ctypes` (no `tkinter` required); `tkinter.filedialog` is only used on non-Windows platforms. An internal `browse_for_bundle()` helper is also available using CarbonKivy's `CFileUploader`.
-- **Window & taskbar icon:** On Windows, `.ico` icons are applied directly via Win32 `LoadImageW` + `WM_SETICON` so the taskbar and Alt-Tab preview display the bundled app icon instead of the default Kivy logo.
-- **Uninstalling:** When `uninstall.exe` is bundled (as produced by `ksproject windows installer`), the installer copies it into the install folder, writes `uninstall.dat`, and registers both `UninstallString` and `QuietUninstallString` (`/S`) under Windows Apps & Features. If no native `uninstall.exe` is present, it falls back to generating `uninstall.cmd`.
-
-## Running Tests
+## Tests
 
 ```powershell
 $env:PYTHONPATH = "src"
