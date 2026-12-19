@@ -2,13 +2,6 @@
 
 Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/CarbonKivy) and Kivy for `ksproject windows build --format payload`.
 
-[![GitHub Sponsors](https://img.shields.io/badge/Donate-GitHub%20Sponsors-ea4aaa?style=flat&logo=githubsponsors)](https://github.com/sponsors/novfensec)
-[![PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?style=flat&logo=paypal)](https://paypal.me/KARTAVYASHUKLA)
-
-
-[![CarbonKivy Docs](https://img.shields.io/badge/Docs-CarbonKivy-0f62fe?style=flat&logo=readthedocs)](https://carbonkivy.readthedocs.io/)
-[![ksproject](https://img.shields.io/badge/GitHub-ksproject-181717?style=flat&logo=github)](https://github.com/kivy-school/ksproject)
-
 <details>
 <summary><b>Screenshots</b></summary>
 
@@ -23,6 +16,16 @@ Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/C
 | Finish | ![Complete](assets/screenshots/complete.png) |
 
 </details>
+
+## Links
+
+- CarbonKivy Docs: https://carbonkivy.readthedocs.io/
+- ksproject: https://github.com/kivy-school/ksproject
+
+## Support
+
+- GitHub Sponsors: https://github.com/sponsors/novfensec
+- PayPal: https://paypal.me/KARTAVYASHUKLA
 
 ## Features
 
