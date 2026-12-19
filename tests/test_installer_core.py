@@ -136,7 +136,10 @@ class TestCarbonInstallerCore(unittest.TestCase):
 
             with mock.patch(
                 "carboninstaller.libs.installer_engine._write_registry_entries",
-                return_value=[r"HKCU\Software\demo_app\InstallPath"],
+                return_value=(
+                    [r"HKCU\Software\demo_app\InstallPath"],
+                    [r"HKCU\Software\demo_app"],
+                ),
             ):
                 result = run_install(
                     bundle=bundle,
@@ -160,8 +163,52 @@ class TestCarbonInstallerCore(unittest.TestCase):
             self.assertTrue((target_dir / "uninstall.cmd").is_file())
             uninstall_txt = (target_dir / "uninstall.cmd").read_text(encoding="utf-8")
             self.assertIn(r'reg delete "HKCU\Software\demo_app"', uninstall_txt)
-            self.assertIn("$env:TARGET_DIR", uninstall_txt)
+            self.assertIn('cd /d "%TEMP%"', uninstall_txt)
             self.assertEqual(events[-1].percent, 100.0)
+
+    def test_run_install_uses_native_uninstall_exe_and_dat(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bundle"
+            target_dir = Path(tmp) / "install native"
+            meta, _ = _write_sample_bundle(bundle_dir, extract_dir="env")
+            (bundle_dir / "uninstall.exe").write_bytes(b"MZ-UNINST")
+            bundle = load_bundle(meta)
+            self.assertIsNotNone(bundle.uninstall_path)
+
+            with mock.patch(
+                "carboninstaller.libs.installer_engine._write_registry_entries",
+                return_value=(
+                    [
+                        r"HKLM\Software\demo_app\InstallPath",
+                        r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\demo_app",
+                    ],
+                    [
+                        r"HKLM\Software\demo_app",
+                        r"HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\demo_app",
+                    ],
+                ),
+            ):
+                result = run_install(
+                    bundle=bundle,
+                    options=InstallOptions(
+                        install_dir=target_dir,
+                        create_desktop_shortcut=False,
+                        create_start_menu_shortcut=False,
+                    ),
+                )
+
+            self.assertEqual(result.uninstall_script, (target_dir / "uninstall.exe").resolve())
+            self.assertTrue((target_dir / "uninstall.exe").is_file())
+            self.assertTrue((target_dir / "uninstall.dat").is_file())
+            self.assertFalse((target_dir / "uninstall.cmd").exists())
+            dat = (target_dir / "uninstall.dat").read_text(encoding="utf-8")
+            self.assertIn("APP=DemoApp", dat)
+            self.assertIn(f"DIR={target_dir.resolve()}", dat)
+            self.assertIn(r"REG=HKLM\Software\demo_app", dat)
+            self.assertIn(
+                r"REG=HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\demo_app",
+                dat,
+            )
 
     def test_run_install_blocks_zip_slip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -96,6 +96,7 @@ class InstallerBundle:
     license_path: Path | None = None
     icon_path: Path | None = None
     launcher_path: Path | None = None
+    uninstall_path: Path | None = None
 
     @property
     def default_install_dir(self) -> str:
@@ -248,6 +249,7 @@ def load_bundle(
         bundle_dir,
         [installer.launcher_exe, f"{app.name}.exe", f"{app.entrypoint}.exe"],
     )
+    uninstall_path = _resolve_optional_file(bundle_dir, ["uninstall.exe"])
 
     return InstallerBundle(
         bundle_dir=bundle_dir,
@@ -259,6 +261,7 @@ def load_bundle(
         license_path=license_path,
         icon_path=icon_path,
         launcher_path=launcher_path,
+        uninstall_path=uninstall_path,
     )
 
 

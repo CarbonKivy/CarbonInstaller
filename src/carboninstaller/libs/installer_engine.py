@@ -189,11 +189,13 @@ def _create_windows_shortcut(
 def _write_registry_entries(
     bundle: InstallerBundle,
     install_dir: Path,
-    uninstall_script: Path,
-    icon_dest: Path | None,
+    uninstall_cmd_target: Path,
+    display_icon: Path | None,
+    use_silent_flag: bool,
     callback: ProgressCallback | None,
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
     written: list[str] = []
+    keys_to_delete: list[str] = []
     if sys.platform != "win32":
         _emit(
             callback,
@@ -202,7 +204,7 @@ def _write_registry_entries(
             "Skipping registry writes on non-Windows host.",
             "[skip] Registry entries require Windows.",
         )
-        return written
+        return written, keys_to_delete
 
     import winreg
 
@@ -219,6 +221,10 @@ def _write_registry_entries(
         "REG_EXPAND_SZ": winreg.REG_EXPAND_SZ,
         "REG_DWORD": winreg.REG_DWORD,
     }
+
+    def _record_key(key_path: str) -> None:
+        if key_path not in keys_to_delete:
+            keys_to_delete.append(key_path)
 
     def _write_one(spec: RegistryKeySpec) -> None:
         hive = hives.get(spec.root.upper())
@@ -239,6 +245,7 @@ def _write_registry_entries(
                 winreg.SetValueEx(k, spec.value_name, 0, reg_type, value)
             label = f"{spec.root}\\{spec.key}\\{spec.value_name}"
             written.append(label)
+            _record_key(f"{spec.root}\\{spec.key}")
             _emit(
                 callback,
                 84,
@@ -254,6 +261,7 @@ def _write_registry_entries(
                     winreg.SetValueEx(k, spec.value_name, 0, reg_type, value)
                 label = f"HKCU\\{spec.key}\\{spec.value_name}"
                 written.append(label)
+                _record_key(f"HKCU\\{spec.key}")
                 _emit(
                     callback,
                     84,
@@ -278,17 +286,19 @@ def _write_registry_entries(
     )
     preferred_label = "HKLM" if bundle.installer.require_admin else "HKCU"
 
-    uninstall_values = {
+    uninstall_values: dict[str, str | int] = {
         "DisplayName": bundle.app.name,
         "DisplayVersion": bundle.app.version,
         "Publisher": bundle.app.author or bundle.app.name,
         "InstallLocation": str(install_dir),
-        "UninstallString": f'"{uninstall_script}"',
+        "UninstallString": f'"{uninstall_cmd_target}"',
         "NoModify": 1,
         "NoRepair": 1,
     }
-    if icon_dest and icon_dest.is_file():
-        uninstall_values["DisplayIcon"] = str(icon_dest)
+    if use_silent_flag:
+        uninstall_values["QuietUninstallString"] = f'"{uninstall_cmd_target}" /S'
+    if display_icon and display_icon.is_file():
+        uninstall_values["DisplayIcon"] = str(display_icon)
 
     for hive, label in (
         (preferred_hive, preferred_label),
@@ -299,29 +309,56 @@ def _write_registry_entries(
                 for name, val in uninstall_values.items():
                     vtype = winreg.REG_DWORD if isinstance(val, int) else winreg.REG_SZ
                     winreg.SetValueEx(k, name, 0, vtype, val)
-            written.append(f"{label}\\{uninstall_subkey}")
+            key_path = f"{label}\\{uninstall_subkey}"
+            written.append(key_path)
+            _record_key(key_path)
             _emit(
                 callback,
                 88,
                 "Registering uninstaller",
                 "Registered in Apps & Features.",
-                f"[reg] {label}\\{uninstall_subkey}",
+                f"[reg] {key_path}",
             )
             break
         except PermissionError:
             if hive == winreg.HKEY_CURRENT_USER:
                 raise
 
-    return written
+    return written, keys_to_delete
+
+
+def _sanitize_dat_value(value: str) -> str:
+    return value.replace("\r", " ").replace("\n", " ").strip()
+
+
+def write_uninstall_dat(
+    bundle: InstallerBundle,
+    install_dir: Path,
+    shortcuts: list[Path],
+    registry_keys: list[str],
+) -> Path:
+    """Write ``uninstall.dat`` consumed by the native ``uninstall.exe``."""
+    dat_path = install_dir / "uninstall.dat"
+    lines = [
+        f"APP={_sanitize_dat_value(bundle.app.name)}",
+        f"DIR={_sanitize_dat_value(str(install_dir))}",
+    ]
+    for sc in shortcuts:
+        lines.append(f"FILE={_sanitize_dat_value(str(sc))}")
+    for key_path in registry_keys:
+        lines.append(f"REG={_sanitize_dat_value(key_path)}")
+
+    dat_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return dat_path
 
 
 def write_uninstall_script(
     bundle: InstallerBundle,
     install_dir: Path,
     shortcuts: list[Path],
-    registry_written: list[str],
+    registry_keys: list[str],
 ) -> Path:
-    """Create a self-contained ``uninstall.cmd`` inside ``install_dir``."""
+    """Fallback ``uninstall.cmd`` used when no native ``uninstall.exe`` is bundled."""
     script_path = install_dir / "uninstall.cmd"
     lines = [
         "@echo off",
@@ -332,28 +369,14 @@ def write_uninstall_script(
     for sc in shortcuts:
         lines.append(f'if exist "{sc}" del /f /q "{sc}"')
 
-    uninstall_id = _sanitize_key_name(bundle.app.entrypoint or bundle.app.name)
-    uninstall_subkey = (
-        f"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{uninstall_id}"
-    )
-
-    deleted_keys: set[str] = set()
-    for entry in registry_written:
-        if "\\" not in entry:
-            continue
-        hive, rest = entry.split("\\", 1)
-        if rest.endswith(uninstall_subkey):
-            key_path = f"{hive}\\{uninstall_subkey}"
-        else:
-            key_path = f"{hive}\\{rest.rsplit('\\', 1)[0]}"
-        if key_path not in deleted_keys:
-            deleted_keys.add(key_path)
-            lines.append(f'reg delete "{key_path}" /f >nul 2>&1')
+    for key_path in registry_keys:
+        lines.append(f'reg delete "{key_path}" /f >nul 2>&1')
 
     lines.extend(
         [
             f'set "TARGET_DIR={install_dir}"',
-            'start "" /b powershell -NoProfile -WindowStyle Hidden -Command "Start-Sleep -Seconds 2; Remove-Item -LiteralPath $env:TARGET_DIR -Recurse -Force -ErrorAction SilentlyContinue"',
+            'cd /d "%TEMP%"',
+            'start "" /b cmd.exe /c "ping -n 3 127.0.0.1 >nul & rmdir /s /q "%TARGET_DIR%""',
             f"echo {bundle.app.name} has been removed.",
             "endlocal",
         ]
@@ -497,12 +520,20 @@ def run_install(
     )
 
     icon_dest: Path | None = None
-    for src in (bundle.launcher_path, bundle.icon_path, bundle.license_path):
+    uninstall_exe_dest: Path | None = None
+    for src in (
+        bundle.launcher_path,
+        bundle.icon_path,
+        bundle.license_path,
+        bundle.uninstall_path,
+    ):
         if src is not None and src.is_file():
             dest = install_dir / src.name
             _safe_copy(src, dest)
             if bundle.icon_path is not None and src == bundle.icon_path:
                 icon_dest = dest
+            if bundle.uninstall_path is not None and src == bundle.uninstall_path:
+                uninstall_exe_dest = dest
             _emit(
                 callback,
                 80,
@@ -518,9 +549,20 @@ def run_install(
     )
 
     _check_cancel(cancel_event)
-    uninstall_script = install_dir / "uninstall.cmd"
-    registry_written = _write_registry_entries(
-        bundle, install_dir, uninstall_script, icon_dest, callback
+    use_native_uninstaller = uninstall_exe_dest is not None
+    uninstall_target = (
+        uninstall_exe_dest
+        if uninstall_exe_dest is not None
+        else install_dir / "uninstall.cmd"
+    )
+    display_icon = icon_dest if icon_dest is not None else launcher_target
+    registry_written, registry_keys_to_delete = _write_registry_entries(
+        bundle,
+        install_dir,
+        uninstall_target,
+        display_icon,
+        use_native_uninstaller,
+        callback,
     )
 
     _check_cancel(cancel_event)
@@ -595,15 +637,21 @@ def run_install(
             "[warn] No .exe or pythonw.exe found for shortcuts.",
         )
 
-    uninstall_script = write_uninstall_script(
-        bundle, install_dir, shortcuts_created, registry_written
-    )
+    if use_native_uninstaller and uninstall_exe_dest is not None:
+        write_uninstall_dat(
+            bundle, install_dir, shortcuts_created, registry_keys_to_delete
+        )
+        uninstall_script = uninstall_exe_dest
+    else:
+        uninstall_script = write_uninstall_script(
+            bundle, install_dir, shortcuts_created, registry_keys_to_delete
+        )
     _emit(
         callback,
         100,
         "Installation complete",
         f"{bundle.app.name} {bundle.app.version} is ready.",
-        f"[done] Uninstaller written to {uninstall_script}",
+        f"[done] Uninstaller ready at {uninstall_script}",
     )
 
     return InstallResult(
