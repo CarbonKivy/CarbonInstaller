@@ -46,8 +46,8 @@ bootstrap = "kivy"
 [tool.kivy-school.windows]
 python_version = "3.13.5"
 byte_compile_python = true
+require_admin = true
 # icon = "src/carboninstaller/assets/icon.png"
-# require_admin = true
 # include_tkinter = false
 # include_files = [
 #     ["env", "./payload.zip", "./metadata.toml"]
