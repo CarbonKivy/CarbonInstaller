@@ -14,6 +14,7 @@ from carboninstaller.libs.installer_engine import (
     InstallCancelledError,
     InstallError,
     InstallOptions,
+    launch_installed_app,
     run_install,
 )
 from carboninstaller.libs.metadata import (
@@ -248,6 +249,50 @@ class TestCarbonInstallerCore(unittest.TestCase):
                     cancel_event=cancel,
                 )
             self.assertFalse((target_dir / "env").exists())
+
+    def test_launch_installed_app_uses_shell_token_when_elevated(self) -> None:
+        args = [r"C:\Program Files\nfsbrowser\NfsBrowser.exe"]
+        cwd = Path(r"C:\Program Files\nfsbrowser")
+        with (
+            mock.patch("carboninstaller.libs.installer_engine.sys.platform", "win32"),
+            mock.patch("carboninstaller.libs.installer_engine._is_windows_admin", return_value=True),
+            mock.patch(
+                "carboninstaller.libs.installer_engine._launch_via_shell_token",
+                return_value=True,
+            ) as mock_shell,
+            mock.patch("carboninstaller.libs.installer_engine.subprocess.Popen") as mock_popen,
+        ):
+            launch_installed_app(args, cwd, require_admin=False)
+            mock_shell.assert_called_once_with(args, cwd)
+            mock_popen.assert_not_called()
+
+    def test_launch_installed_app_falls_back_or_keeps_admin(self) -> None:
+        args = [r"C:\Program Files\app\App.exe"]
+        cwd = Path(r"C:\Program Files\app")
+        with (
+            mock.patch("carboninstaller.libs.installer_engine.sys.platform", "win32"),
+            mock.patch("carboninstaller.libs.installer_engine._is_windows_admin", return_value=True),
+            mock.patch(
+                "carboninstaller.libs.installer_engine._launch_via_shell_token",
+                return_value=False,
+            ) as mock_shell,
+            mock.patch("carboninstaller.libs.installer_engine.subprocess.Popen") as mock_popen,
+        ):
+            launch_installed_app(args, cwd, require_admin=False)
+            mock_shell.assert_called_once()
+            mock_popen.assert_called_once_with(args, cwd=str(cwd))
+
+        with (
+            mock.patch("carboninstaller.libs.installer_engine.sys.platform", "win32"),
+            mock.patch("carboninstaller.libs.installer_engine._is_windows_admin", return_value=True),
+            mock.patch(
+                "carboninstaller.libs.installer_engine._launch_via_shell_token"
+            ) as mock_shell,
+            mock.patch("carboninstaller.libs.installer_engine.subprocess.Popen") as mock_popen,
+        ):
+            launch_installed_app(args, cwd, require_admin=True)
+            mock_shell.assert_not_called()
+            mock_popen.assert_called_once_with(args, cwd=str(cwd))
 
 
 if __name__ == "__main__":

@@ -662,3 +662,180 @@ def run_install(
         registry_written=registry_written,
         uninstall_script=uninstall_script,
     )
+
+
+def _is_windows_admin() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def _launch_via_shell_token(args: list[str], cwd: Path) -> bool:
+    """Spawn ``args`` using Explorer's non-elevated primary token on Windows."""
+    import ctypes
+    from ctypes import wintypes
+
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("lpReserved", wintypes.LPWSTR),
+            ("lpDesktop", wintypes.LPWSTR),
+            ("lpTitle", wintypes.LPWSTR),
+            ("dwX", wintypes.DWORD),
+            ("dwY", wintypes.DWORD),
+            ("dwXSize", wintypes.DWORD),
+            ("dwYSize", wintypes.DWORD),
+            ("dwXCountChars", wintypes.DWORD),
+            ("dwYCountChars", wintypes.DWORD),
+            ("dwFillAttribute", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("wShowWindow", wintypes.WORD),
+            ("cbReserved2", wintypes.WORD),
+            ("lpReserved2", ctypes.c_void_p),
+            ("hStdInput", wintypes.HANDLE),
+            ("hStdOutput", wintypes.HANDLE),
+            ("hStdError", wintypes.HANDLE),
+        ]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [
+            ("hProcess", wintypes.HANDLE),
+            ("hThread", wintypes.HANDLE),
+            ("dwProcessId", wintypes.DWORD),
+            ("dwThreadId", wintypes.DWORD),
+        ]
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    advapi32 = ctypes.windll.advapi32
+
+    user32.GetShellWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    advapi32.OpenProcessToken.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.DuplicateTokenEx.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    advapi32.DuplicateTokenEx.restype = wintypes.BOOL
+    advapi32.CreateProcessWithTokenW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.LPCWSTR,
+        ctypes.POINTER(STARTUPINFOW),
+        ctypes.POINTER(PROCESS_INFORMATION),
+    ]
+    advapi32.CreateProcessWithTokenW.restype = wintypes.BOOL
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    TOKEN_DUPLICATE = 0x0002
+    TOKEN_QUERY = 0x0008
+    MAXIMUM_ALLOWED = 0x02000000
+    SECURITY_IMPERSONATION = 2
+    TOKEN_PRIMARY = 1
+
+    shell_hwnd = user32.GetShellWindow()
+    if not shell_hwnd:
+        return False
+
+    shell_pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(shell_hwnd, ctypes.byref(shell_pid))
+    if not shell_pid.value:
+        return False
+
+    h_shell_proc = None
+    h_shell_token = None
+    h_dup_token = None
+    pi = PROCESS_INFORMATION()
+    try:
+        h_shell_proc = kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, shell_pid.value
+        )
+        if not h_shell_proc:
+            return False
+
+        h_tok = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(
+            h_shell_proc, TOKEN_DUPLICATE | TOKEN_QUERY, ctypes.byref(h_tok)
+        ):
+            return False
+        h_shell_token = h_tok
+
+        h_new = wintypes.HANDLE()
+        if not advapi32.DuplicateTokenEx(
+            h_shell_token,
+            MAXIMUM_ALLOWED,
+            None,
+            SECURITY_IMPERSONATION,
+            TOKEN_PRIMARY,
+            ctypes.byref(h_new),
+        ):
+            return False
+        h_dup_token = h_new
+
+        si = STARTUPINFOW()
+        si.cb = ctypes.sizeof(STARTUPINFOW)
+        cmd_buf = ctypes.create_unicode_buffer(subprocess.list2cmdline(args))
+        ok = advapi32.CreateProcessWithTokenW(
+            h_dup_token,
+            0,
+            str(args[0]),
+            cmd_buf,
+            0,
+            None,
+            str(cwd),
+            ctypes.byref(si),
+            ctypes.byref(pi),
+        )
+        if not ok:
+            return False
+        return True
+    finally:
+        if pi.hProcess:
+            kernel32.CloseHandle(pi.hProcess)
+        if pi.hThread:
+            kernel32.CloseHandle(pi.hThread)
+        if h_dup_token:
+            kernel32.CloseHandle(h_dup_token)
+        if h_shell_token:
+            kernel32.CloseHandle(h_shell_token)
+        if h_shell_proc:
+            kernel32.CloseHandle(h_shell_proc)
+
+
+def launch_installed_app(
+    args: list[str], cwd: Path, require_admin: bool = False
+) -> None:
+    """Launch the installed app, dropping elevation on Windows when the app doesn't require it.
+
+    Prevents elevated-launch issues (such as Chromium/CEF relaunching a second
+    de-elevated copy with ``--do-not-de-elevate``).
+    """
+    if sys.platform == "win32" and not require_admin and _is_windows_admin():
+        if _launch_via_shell_token(args, cwd):
+            return
+    subprocess.Popen(args, cwd=str(cwd))

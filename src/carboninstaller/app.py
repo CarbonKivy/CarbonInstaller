@@ -50,6 +50,7 @@ from kivy.core.window import Window
 from kivy.logger import Logger
 from kivy.properties import ObjectProperty
 from libs.config_handler import config_handler
+from libs.installer_engine import launch_installed_app
 from libs.metadata import parse_installer_args
 from libs.native_frame import NativeFrame
 from Model.installer_model import InstallerModel
@@ -73,6 +74,7 @@ class CarbonInstaller(CarbonApp):
     def __init__(self, cli_args=None, **kwargs) -> None:
         self.cli_args = cli_args or parse_installer_args([])
         self.defaults = False
+        self._finishing = False
         self.theme = config_handler.get("theme", "Gray100")
         self.native_frame = NativeFrame(border_width=5, min_width=720, min_height=480)
         super().__init__(**kwargs)
@@ -260,6 +262,9 @@ class CarbonInstaller(CarbonApp):
             Logger.error(f"CarbonInstaller: Failed to open folder: {exc}")
 
     def finish_installer(self) -> None:
+        if self._finishing:
+            return
+        self._finishing = True
         model = self.installer_model
         if model and model.launch_on_finish and model.result and model.result.launcher_path:
             exe = model.result.launcher_path
@@ -267,8 +272,15 @@ class CarbonInstaller(CarbonApp):
                 args = [str(exe)]
                 if exe.name in ("pythonw.exe", "python.exe") and model.bundle:
                     args.extend(["-m", model.bundle.app.entrypoint])
+                app_requires_admin = bool(
+                    model.bundle and model.bundle.installer.require_admin
+                )
                 try:
-                    subprocess.Popen(args, cwd=str(model.result.install_dir))
+                    launch_installed_app(
+                        args,
+                        cwd=model.result.install_dir,
+                        require_admin=app_requires_admin,
+                    )
                 except Exception as exc:
                     Logger.error(f"CarbonInstaller: Failed to launch app: {exc}")
         self.stop()
