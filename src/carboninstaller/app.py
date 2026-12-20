@@ -13,6 +13,7 @@ os.environ.setdefault("KIVY_NO_FILELOG", "1")
 os.environ.setdefault("KIVY_NO_CONFIG", "1")
 os.environ.setdefault("KIVY_NO_ARGS", "1")
 
+
 if platform.system() == "Windows":
     user32 = ctypes.windll.user32
     try:
@@ -33,6 +34,16 @@ if platform.system() == "Windows":
         except Exception:
             pass
 
+    try:
+        user32.GetDpiForSystem.argtypes = []
+        user32.GetDpiForSystem.restype = ctypes.c_uint
+        sys_dpi = user32.GetDpiForSystem() or 96
+    except Exception:
+        sys_dpi = 96
+    # Ensure Kivy initializes Metrics with real DPI even when window_state="hidden".
+    os.environ.setdefault("KIVY_DPI", str(sys_dpi))
+    os.environ.setdefault("KIVY_METRICS_DENSITY", f"{sys_dpi / 96.0:g}")
+
 sys.path.insert(0, os.path.dirname(__file__))
 
 from kivy.config import Config
@@ -40,6 +51,8 @@ from kivy.resources import resource_add_path
 
 resource_add_path(os.path.dirname(__file__))
 
+
+Config.set("graphics", "window_state", "hidden")
 Config.set("graphics", "maxfps", "60")
 Config.set("graphics", "vsync", "1")
 Config.set("graphics", "multisamples", "4")
@@ -176,7 +189,9 @@ class CarbonInstaller(CarbonApp):
             self.main_screen.ids.toolbar.view_model = self.installer_model
         self.model_is_changed()
         if platform.system() == "Windows":
-            Clock.schedule_once(self._apply_window_icon, 0.1)
+            self.native_frame.apply()
+            self._apply_window_icon()
+        Clock.schedule_once(lambda _dt: self.native_frame.show(), 0)
 
     def _apply_window_icon(self, _dt=None) -> None:
         """Apply .ico directly via Win32 WM_SETICON so taskbar/Alt-Tab previews show the app icon."""
@@ -210,11 +225,12 @@ class CarbonInstaller(CarbonApp):
         kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
         kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
-        hwnd = user32_local.GetActiveWindow() or user32_local.FindWindowW(
-            None, self.title
+        hwnd = (
+            self.native_frame.get_hwnd()
+            or user32_local.FindWindowW(None, self.title)
         )
         if not hwnd:
-            Clock.schedule_once(self._apply_window_icon, 0.1)
+            Clock.schedule_once(self._apply_window_icon, 0.05)
             return
 
         IMAGE_ICON = 1
