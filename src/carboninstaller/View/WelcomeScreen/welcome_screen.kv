@@ -106,10 +106,13 @@
                         pos: self.x, self.y
                         size: dp(3), self.height
 
-                CIcon:
+                CIconCircular:
                     icon: "warning--filled"
-                    font_size: sp(18)
-                    color: app.support_warning
+                    font_size: sp(20)
+                    -color: app.support_warning
+                    bg_color: app.gray_100
+                    radius: [self.height/2]
+                    size: dp(16), dp(16)
                     pos_hint: {"center_y": 0.5}
 
                 CLabel:
