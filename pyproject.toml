@@ -1,15 +1,14 @@
 [project]
 name = "carboninstaller"
-version = "0.1.0"
-description = "CarbonKivy-based Windows installer runtime for ksproject payload builds."
+version = "0.1.1"
+description = "Windows installer wizard built with CarbonKivy."
 readme = "README.md"
 authors = [
-    { name = "Kartavya Shukla", email = "87070473+Novfensec@users.noreply.github.com" }
+    { name = "Kartavya Shukla", email = "novfensec@protonmail.com" }
 ]
 requires-python = ">=3.13"
 dependencies = [
     "carbonkivy",
-    "kivy==2.3.2",
 ]
 
 [project.scripts]
@@ -26,7 +25,7 @@ dev = [
 
 [tool.uv.sources]
 carbonkivy = { git = "https://github.com/CarbonKivy/CarbonKivy", rev = "master" }
-ksproject = { git = "https://github.com/kivy-school/ksproject", rev = "devel-win" }
+ksproject = { git = "https://github.com/kivy-school/ksproject", rev = "master" }
 
 [tool.uv]
 index-strategy = "unsafe-best-match"

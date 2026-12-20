@@ -7,13 +7,13 @@ Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/C
 
 | Screen | Preview |
 | :--- | :--- |
-| Welcome (Dark) | ![Welcome dark](assets/screenshots/welcome-dark.png) |
-| Welcome (Light) | ![Welcome light](assets/screenshots/welcome-light.png) |
-| Agreements: License | ![Agreements license](assets/screenshots/agreements-license.png) |
-| Agreements: Privacy | ![Agreements privacy](assets/screenshots/agreements-privacy.png) |
-| Options | ![Options](assets/screenshots/options.png) |
-| Install | ![Install progress](assets/screenshots/install-progress.png) |
-| Finish | ![Complete](assets/screenshots/complete.png) |
+| Welcome (Dark) | ![Welcome dark](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/welcome-dark.png) |
+| Welcome (Light) | ![Welcome light](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/welcome-light.png) |
+| Agreements: License | ![Agreements license](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/agreements-license.png) |
+| Agreements: Privacy | ![Agreements privacy](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/agreements-privacy.png) |
+| Options | ![Options](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/options.png) |
+| Install | ![Install progress](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/install-progress.png) |
+| Finish | ![Complete](https://raw.githubusercontent.com/CarbonKivy/CarbonInstaller/master/assets/screenshots/complete.png) |
 
 </details>
 
@@ -50,8 +50,9 @@ uv sync
 ## Build with `ksproject`
 
 ```powershell
-ksproject windows build --format payload
-ksproject windows installer
+uv add git+https://github.com/CarbonKivy/CarbonInstaller@master --dev
+uv run ksproject windows build --format payload
+uv run ksproject windows installer
 ```
 
 Output: `project_dist/windows/installer/release/<app_name>-setup.exe`
