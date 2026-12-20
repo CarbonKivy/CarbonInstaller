@@ -24,7 +24,8 @@ Windows installer wizard built with [CarbonKivy](https://github.com/CarbonKivy/C
 
 ## Support
 
-- GitHub Sponsors: https://github.com/sponsors/novfensec
+- GitHub Sponsors: https://github.com/sponsors/carbonkivy
+- Open collective: https://opencollective.com/carbonkivy
 - PayPal: https://paypal.me/KARTAVYASHUKLA
 
 ## Features
